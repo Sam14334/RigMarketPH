@@ -1,5 +1,7 @@
 # Environment & Configuration
 .env
+.env.*
+!.env.example
 config.local.php
 
 # IDE & Editors

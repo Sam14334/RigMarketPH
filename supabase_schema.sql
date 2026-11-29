@@ -1,6 +1,5 @@
 -- ==============================================================================
 -- RigMarket PH — Cloud Database Schema (Supabase PostgreSQL)
--- Target Project: Sam's Project (bwtggiazgqmcwxxrzswl)
 -- Stack: PostgreSQL 15+, PostgREST, Supabase Storage
 -- ==============================================================================
 
@@ -21,13 +20,14 @@ CREATE TABLE IF NOT EXISTS public.categories (
 );
 
 -- Seed Categories
-INSERT INTO public.categories (id, name, slug) VALUES
-(1, 'Processors', 'processors'),
-(2, 'Graphics Cards (GPU)', 'gpus'),
-(3, 'Laptops', 'laptops'),
-(4, 'Monitors', 'monitors'),
-(5, 'Peripherals', 'peripherals')
-ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.categories (name, slug) VALUES
+('Processors', 'processors'),
+('Graphics Cards (GPU)', 'gpus'),
+('Laptops', 'laptops'),
+('Monitors', 'monitors'),
+('Peripherals', 'peripherals'),
+('Full Rigs', 'full-rigs')
+ON CONFLICT DO NOTHING;
 
 -- 3. PRODUCTS TABLE
 CREATE TABLE IF NOT EXISTS public.products (
@@ -85,7 +85,6 @@ CREATE TABLE IF NOT EXISTS public.messages (
     id SERIAL PRIMARY KEY,
     product_id INT REFERENCES public.products(id) ON DELETE CASCADE,
     sender_name VARCHAR(100) NOT NULL,
-    sender_email VARCHAR(150) NOT NULL,
     message TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -102,8 +101,12 @@ ALTER TABLE public.listing_images ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.inquiries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 
+-- Account reads and writes go through the PHP server.
+REVOKE ALL ON TABLE public.users FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.users TO service_role;
+GRANT USAGE ON SEQUENCE public.users_id_seq TO service_role;
+
 -- Public Read Policies
-CREATE POLICY "Public read users" ON public.users FOR SELECT USING (true);
 CREATE POLICY "Public read categories" ON public.categories FOR SELECT USING (true);
 CREATE POLICY "Public read products" ON public.products FOR SELECT USING (true);
 CREATE POLICY "Public read listing_images" ON public.listing_images FOR SELECT USING (true);
@@ -111,17 +114,8 @@ CREATE POLICY "Public read inquiries" ON public.inquiries FOR SELECT USING (true
 CREATE POLICY "Public read messages" ON public.messages FOR SELECT USING (true);
 
 -- Public Write Policies (Application-level access)
-CREATE POLICY "Public insert users" ON public.users FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public update users" ON public.users FOR UPDATE USING (true);
 CREATE POLICY "Public insert products" ON public.products FOR INSERT WITH CHECK (true);
 CREATE POLICY "Public update products" ON public.products FOR UPDATE USING (true);
 CREATE POLICY "Public insert listing_images" ON public.listing_images FOR INSERT WITH CHECK (true);
 CREATE POLICY "Public insert inquiries" ON public.inquiries FOR INSERT WITH CHECK (true);
 CREATE POLICY "Public insert messages" ON public.messages FOR INSERT WITH CHECK (true);
-
--- ==============================================================================
--- STORAGE BUCKETS (Managed via Supabase Dashboard / storage schema)
--- ==============================================================================
--- Bucket 1: 'listings-iamges' -> Public bucket for user product uploads
--- Bucket 2: 'website-images'  -> Public bucket for UI/branding banners
--- ==============================================================================

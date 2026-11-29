@@ -1,42 +1,17 @@
+<?php
+require_once dirname(__DIR__) . '/app/layout.php';
+$pageTitle = 'About Us';
+$activePage = 'about.php';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RigMarket PH - About Us</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
-    <script>
-        tailwind.config = { theme: { extend: { colors: { brand: '#D2232A', brandDark: '#A81C21', brandLight: '#FCECEC' } } } }
-    </script>
+    <?php page_head($pageTitle); ?>
 </head>
-<body class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
+<body data-page="about" class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
 
     <!-- navbar -->
-    <nav class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-50 shadow-sm">
-        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
-            <a href="index.php" class="text-2xl font-bold text-brand tracking-tight">
-                <i class="fas fa-microchip mr-2"></i>RigMarket<span class="text-white">PH</span>
-            </a>
-            <div class="hidden md:flex space-x-6 items-center">
-                <a href="index.php" class="text-slate-300 hover:text-brand transition font-medium">Home</a>
-                <a href="products.php" class="text-slate-300 hover:text-brand transition font-medium">Browse Market</a>
-                <a href="about.php" class="text-brand font-semibold">About Us</a>
-                <a href="contact.php" class="text-slate-300 hover:text-brand transition font-medium">Contact</a>
-                <a href="login.php" class="bg-brand hover:bg-brandDark text-white px-5 py-2 rounded font-semibold transition shadow-sm"><i class="fas fa-user mr-1"></i> Login / Register</a>
-            </div>
-            <button id="mobile-menu-btn" class="md:hidden text-2xl focus:outline-none"><i class="fas fa-bars"></i></button>
-        </div>
-        <div id="mobile-menu" class="hidden md:hidden bg-slate-800 border-t border-slate-700 shadow-lg">
-            <div class="flex flex-col px-4 py-2 space-y-3">
-                <a href="index.php" class="block py-1 hover:text-brand text-slate-300">Home</a>
-                <a href="products.php" class="block py-1 hover:text-brand text-slate-300">Browse Market</a>
-                <a href="about.php" class="text-brand font-semibold block py-1">About Us</a>
-                <a href="contact.php" class="block py-1 hover:text-brand text-slate-300">Contact</a>
-                <a href="login.php" class="block py-1 text-brand font-semibold"><i class="fas fa-user mr-1"></i> Login / Register</a>
-            </div>
-        </div>
-    </nav>
+    <?php site_navigation($activePage ?? ''); ?>
 
     <!-- header -->
     <header class="bg-brand text-white py-12 text-center">
@@ -115,12 +90,11 @@
     <!-- footer -->
     <footer class="bg-slate-900 text-slate-400 py-8 border-t border-slate-800 mt-auto">
         <div class="container mx-auto px-4 text-center">
-            <p class="text-sm">&copy; 2024 RigMarket PH. Designed for the Philippine PC Community.</p>
+            <p class="text-sm">&copy; <?= date('Y') ?> RigMarket PH. Designed for the Philippine PC Community.</p>
         </div>
     </footer>
 
     <!-- scripts -->
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="script.js"></script>
+    <?php site_scripts(); ?>
 </body>
 </html>
