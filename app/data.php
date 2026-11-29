@@ -1,15 +1,23 @@
 <?php
 declare(strict_types=1);
 
-/*
- * support_data.php — Data source for contact & support inquiries.
- *
- * This file returns a 2-tier associative array structured as:
- *   [ Support Category => [ Specific Issue 1, Specific Issue 2, ... ] ]
- *
- * It is completely free of hardware specs and location dependencies,
- * making it evergreen and maintenance-free.
- */
+const CONDITIONS = ['Brand New', 'Like New', 'Slightly Used', 'Defective / Parts Only'];
+
+const LOCATIONS = [
+    '' => 'All Locations',
+    'metro manila' => 'Metro Manila',
+    'quezon city' => 'Quezon City',
+    'makati' => 'Makati City',
+    'pasig' => 'Pasig City',
+    'taguig' => 'Taguig',
+    'manila' => 'Manila',
+    'binan' => 'Biñan, Laguna',
+    'cavite' => 'Cavite',
+    'muntinlupa' => 'Muntinlupa',
+    'san pedro' => 'San Pedro',
+    'cebu' => 'Cebu',
+    'davao' => 'Davao',
+];
 
 function support_categories(): array
 {

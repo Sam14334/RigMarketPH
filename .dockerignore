@@ -1,4 +1,10 @@
-.git
-.gitignore
+*
+!Dockerfile
+!app/
+!app/**
+!public/
+!public/**
 .env
-*.md
+.env.*
+**/.env
+**/.env.*
