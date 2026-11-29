@@ -106,32 +106,16 @@ $activePage = 'index.php';
                     <i class="fas fa-search text-gray-400 mr-3"></i>
                     <input id="home-search-input" type="text" placeholder="Search for RTX 3060, Keyboards..." class="w-full focus:outline-none bg-transparent text-white placeholder-gray-400">
                 </div>
-                <div class="relative flex-grow flex items-center px-4 py-3 md:border-r border-slate-700 mt-2 md:mt-0" id="custom-location-wrapper">
-                    <!-- Location bar: hidden <select> kept in sync with the custom dropdown for search filtering -->
-                    <select id="home-location-select" class="hidden">
-                        <?php foreach (LOCATIONS as $value => $label): ?>
-                            <option value="<?= escape($value) ?>"><?= escape($label) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-
-                    <!-- Location bar: button that shows the currently picked city and opens the list -->
-                    <button type="button" id="custom-location-btn" class="w-full flex items-center justify-between text-left focus:outline-none bg-transparent text-white cursor-pointer select-none group">
-                        <span class="flex items-center truncate">
-                            <i class="fas fa-map-marker-alt text-brand mr-3 transition-transform duration-200 group-hover:scale-110"></i>
-                            <span id="custom-location-selected-text" class="text-white truncate">All Locations</span>
-                        </span>
-                        <i id="custom-location-arrow" class="fas fa-chevron-down text-xs text-slate-400 ml-2 transition-transform duration-300 ease-in-out"></i>
+                <div class="relative flex-grow flex items-center px-4 py-3 md:border-r border-slate-700 mt-2 md:mt-0" id="custom-location-wrapper" data-location-picker data-include-all="true" data-include-regions="true">
+                    <i class="fas fa-map-marker-alt text-brand mr-3 flex-shrink-0"></i>
+                    <input type="text" autocomplete="off" id="home-location-input" placeholder="All Locations (type a city...)" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="home-location-menu" class="w-full focus:outline-none bg-transparent text-white placeholder-slate-300 pr-12">
+                    <button type="button" data-location-clear aria-label="Clear location" class="hidden absolute right-10 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 focus:outline-none">
+                        <i class="fas fa-times text-xs"></i>
                     </button>
-
-                    <!-- Location bar: scrollable city dropdown list (shows 4 items at a time) -->
-                    <div id="custom-location-menu" class="custom-scrollbar absolute left-0 right-0 top-full mt-2 bg-slate-800/98 backdrop-blur-md border border-slate-700 rounded-lg shadow-2xl py-1.5 z-50 transition-all duration-200 ease-out origin-top opacity-0 invisible -translate-y-2 pointer-events-none max-h-[172px] overflow-y-auto" style="scrollbar-width: thin; scrollbar-color: #475569 #1e293b;">
-                        <?php foreach (LOCATIONS as $value => $label): ?>
-                            <div class="custom-location-option px-4 py-2.5 text-sm hover:bg-slate-700/80 hover:text-brand cursor-pointer flex items-center justify-between transition-colors <?= $value === '' ? 'text-white font-medium bg-slate-700/50' : 'text-slate-300' ?>" data-value="<?= escape($value) ?>">
-                                <span><?= escape($label) ?></span>
-                                <i class="fas fa-check text-xs text-brand check-icon <?= $value === '' ? '' : 'hidden' ?>"></i>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
+                    <button type="button" data-location-toggle aria-label="Toggle Philippine cities list" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-brand p-1 focus:outline-none">
+                        <i class="fas fa-chevron-down text-xs transition-transform duration-200" data-location-arrow></i>
+                    </button>
+                    <div id="home-location-menu" data-location-menu role="listbox" class="custom-scrollbar hidden absolute left-0 right-0 top-full mt-2 bg-slate-800/98 backdrop-blur-md border border-slate-700 rounded-lg shadow-2xl py-1.5 z-50 max-h-60 overflow-y-auto text-left" style="scrollbar-width: thin; scrollbar-color: #475569 #1e293b;"></div>
                 </div>
                 <button type="submit" class="bg-brand hover:bg-brandDark text-white font-bold py-3 px-8 mt-2 md:mt-0 rounded-md transition w-full md:w-auto shadow-lg">
                     Search

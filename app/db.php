@@ -120,6 +120,139 @@ function supabase_insert(string $table, array $data): ?array
     return supabase_request($table, method: 'POST', body: $data)[0] ?? null;
 }
 
+function supabase_storage_path_encode(string $path): string
+{
+    return implode('/', array_map('rawurlencode', explode('/', ltrim($path, '/'))));
+}
+
+function supabase_storage_public_url(string $bucket, string $path): string
+{
+    $baseUrl = env('SUPABASE_URL');
+    if ($baseUrl === null) {
+        throw new SupabaseNotConfigured('Set SUPABASE_URL.');
+    }
+
+    return rtrim($baseUrl, '/') . '/storage/v1/object/public/' . rawurlencode($bucket) . '/' . supabase_storage_path_encode($path);
+}
+
+/**
+ * Issue a short-lived signed upload URL for direct browser-to-Supabase PUT upload.
+ *
+ * @return array{upload_url: string, public_url: string, bucket: string, storage_path: string}|null
+ */
+function supabase_storage_sign_upload(string $bucket, string $path): ?array
+{
+    $baseUrl = env('SUPABASE_URL');
+    $key = env('SUPABASE_SECRET_KEY');
+    if ($baseUrl === null || $key === null) {
+        throw new SupabaseNotConfigured('Set SUPABASE_URL and SUPABASE_SECRET_KEY.');
+    }
+
+    $encodedPath = supabase_storage_path_encode($path);
+    $url = rtrim($baseUrl, '/') . '/storage/v1/object/upload/sign/' . rawurlencode($bucket) . '/' . $encodedPath;
+
+    $headers = [
+        'apikey: ' . $key,
+        'Content-Type: application/json',
+    ];
+    if (str_starts_with($key, 'eyJ')) {
+        $headers[] = 'Authorization: Bearer ' . $key;
+    }
+
+    $request = curl_init($url);
+    if ($request === false) {
+        return null;
+    }
+
+    curl_setopt_array($request, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_POSTFIELDS => '{}',
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 15,
+    ]);
+
+    $response = curl_exec($request);
+    $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+    if ($response === false || $status < 200 || $status >= 300) {
+        error_log("RigMarket PH: Supabase Storage sign upload failed for {$bucket}/{$path} (HTTP {$status}).");
+        return null;
+    }
+
+    $decoded = json_decode($response, true);
+    $signedUrl = is_array($decoded) ? ($decoded['url'] ?? null) : null;
+    if (!is_string($signedUrl) || $signedUrl === '') {
+        return null;
+    }
+
+    if (str_starts_with($signedUrl, 'http://') || str_starts_with($signedUrl, 'https://')) {
+        $fullUploadUrl = $signedUrl;
+    } elseif (str_starts_with($signedUrl, '/storage/v1/')) {
+        $fullUploadUrl = rtrim($baseUrl, '/') . $signedUrl;
+    } else {
+        $fullUploadUrl = rtrim($baseUrl, '/') . '/storage/v1/' . ltrim($signedUrl, '/');
+    }
+
+    return [
+        'upload_url' => $fullUploadUrl,
+        'public_url' => supabase_storage_public_url($bucket, $path),
+        'bucket' => $bucket,
+        'storage_path' => ltrim($path, '/'),
+    ];
+}
+
+/**
+ * Delete uploaded objects from a Supabase Storage bucket (used for rollback on failure).
+ *
+ * @param list<string> $paths
+ */
+function supabase_storage_delete(string $bucket, array $paths): bool
+{
+    if ($paths === []) {
+        return true;
+    }
+
+    $baseUrl = env('SUPABASE_URL');
+    $key = env('SUPABASE_SECRET_KEY');
+    if ($baseUrl === null || $key === null) {
+        return false;
+    }
+
+    $url = rtrim($baseUrl, '/') . '/storage/v1/object/' . rawurlencode($bucket);
+    $headers = [
+        'apikey: ' . $key,
+        'Content-Type: application/json',
+    ];
+    if (str_starts_with($key, 'eyJ')) {
+        $headers[] = 'Authorization: Bearer ' . $key;
+    }
+
+    $payload = json_encode(['prefixes' => array_values($paths)]);
+    if ($payload === false) {
+        return false;
+    }
+
+    $request = curl_init($url);
+    if ($request === false) {
+        return false;
+    }
+
+    curl_setopt_array($request, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CUSTOMREQUEST => 'DELETE',
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_POSTFIELDS => $payload,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 15,
+    ]);
+
+    $response = curl_exec($request);
+    $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+
+    return $response !== false && $status >= 200 && $status < 300;
+}
+
 function get_pdo_connection(): PDO
 {
     $host = env('SUPABASE_DB_HOST');

@@ -7,12 +7,26 @@ require_once dirname(__DIR__) . '/app/forms.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
+const MAX_LISTING_IMAGES = 10;
+const MAX_LISTING_VIDEOS = 1;
+const MAX_IMAGE_BYTES = 5242880;   // 5 MB
+const MAX_VIDEO_BYTES = 26214400;  // 25 MB
+
+const ALLOWED_MEDIA_TYPES = [
+    'image/jpeg' => ['media_type' => 'image', 'bucket' => 'listing-images', 'ext' => 'jpg',  'max_bytes' => MAX_IMAGE_BYTES],
+    'image/png'  => ['media_type' => 'image', 'bucket' => 'listing-images', 'ext' => 'png',  'max_bytes' => MAX_IMAGE_BYTES],
+    'image/webp' => ['media_type' => 'image', 'bucket' => 'listing-images', 'ext' => 'webp', 'max_bytes' => MAX_IMAGE_BYTES],
+    'video/mp4'  => ['media_type' => 'video', 'bucket' => 'listing-videos', 'ext' => 'mp4',  'max_bytes' => MAX_VIDEO_BYTES],
+    'video/webm' => ['media_type' => 'video', 'bucket' => 'listing-videos', 'ext' => 'webm', 'max_bytes' => MAX_VIDEO_BYTES],
+];
+
 try {
     match (input_text($_GET, 'action')) {
         'session' => session_action(),
         'categories' => categories_action(),
         'products' => products_action(),
         'product' => product_action(),
+        'sign_upload' => sign_upload_action(),
         'create_listing' => create_listing_action(),
         'support_data' => support_data_action(),
         'contact' => contact_action(),
@@ -86,6 +100,76 @@ function product_action(): never
     json_response(['ok' => true, 'data' => $product]);
 }
 
+function sign_upload_action(): never
+{
+    require_post();
+    $user = current_user();
+    if ($user === null) {
+        api_error('You must be logged in to upload listing media.', 401);
+    }
+
+    $body = post_body();
+    $files = $body['files'] ?? null;
+    if (!is_array($files) || $files === []) {
+        api_error('Please select at least one photo to upload.', 422);
+    }
+    if (count($files) > MAX_LISTING_IMAGES + MAX_LISTING_VIDEOS) {
+        api_error('Too many files selected. Upload up to 10 photos and 1 video.', 422);
+    }
+
+    $imageCount = 0;
+    $videoCount = 0;
+    $validated = [];
+
+    foreach ($files as $file) {
+        if (!is_array($file)) {
+            api_error('Invalid file metadata.', 422);
+        }
+        $mime = strtolower(input_text($file, 'type'));
+        $size = isset($file['size']) && is_numeric($file['size']) ? (int) $file['size'] : 0;
+
+        $spec = ALLOWED_MEDIA_TYPES[$mime] ?? null;
+        if ($spec === null) {
+            api_error('Unsupported file type. Allowed: JPG, PNG, WebP images and MP4, WebM videos.', 422);
+        }
+        if ($size <= 0 || $size > $spec['max_bytes']) {
+            $maxMb = (int) ($spec['max_bytes'] / 1048576);
+            api_error("Each {$spec['media_type']} must be under {$maxMb} MB.", 422);
+        }
+
+        if ($spec['media_type'] === 'image') {
+            $imageCount++;
+        } else {
+            $videoCount++;
+        }
+
+        $validated[] = $spec;
+    }
+
+    if ($imageCount < 1) {
+        api_error('Please include at least 1 photo for your listing cover.', 422);
+    }
+    if ($imageCount > MAX_LISTING_IMAGES) {
+        api_error('You can upload up to ' . MAX_LISTING_IMAGES . ' photos per listing.', 422);
+    }
+    if ($videoCount > MAX_LISTING_VIDEOS) {
+        api_error('You can upload at most ' . MAX_LISTING_VIDEOS . ' video per listing.', 422);
+    }
+
+    $userId = (int) $user['id'];
+    $uploads = [];
+    foreach ($validated as $spec) {
+        $path = $userId . '/' . bin2hex(random_bytes(16)) . '.' . $spec['ext'];
+        $signed = supabase_storage_sign_upload($spec['bucket'], $path);
+        if ($signed === null) {
+            api_error('Could not prepare cloud upload. Please try again.', 502);
+        }
+        $uploads[] = $signed + ['media_type' => $spec['media_type']];
+    }
+
+    json_response(['ok' => true, 'uploads' => $uploads]);
+}
+
 function create_listing_action(): never
 {
     require_post();
@@ -104,24 +188,39 @@ function create_listing_action(): never
         'location' => input_text($body, 'location'),
         'specs' => input_text($body, 'specs'),
         'description' => input_text($body, 'description'),
-        'image' => input_text($body, 'image'),
     ];
+
+    $rawMedia = $body['media'] ?? null;
+    if (is_string($rawMedia)) {
+        $rawMedia = json_decode($rawMedia, true);
+    }
+    [$media, $mediaError] = validate_listing_media((int) $user['id'], $rawMedia);
 
     if ($listing['title'] === '' || $listing['price'] <= 0 || $listing['condition'] === ''
         || $listing['location'] === '' || ($categoryId === '' && $categoryName === '')) {
+        if ($media !== []) {
+            rollback_uploaded_media($media);
+        }
         api_error('Please fill in all required fields.', 422);
+    }
+
+    if ($mediaError !== null) {
+        api_error($mediaError, 422);
     }
 
     $categories = find_listing_category($categoryId, $categoryName);
     if ($categories === null) {
+        rollback_uploaded_media($media);
         api_error('Could not verify the listing category. Please try again.', 502);
     }
     if ($categories === []) {
+        rollback_uploaded_media($media);
         api_error('Please select a valid listing category.', 422);
     }
 
-    $product = save_listing($user, (int) $categories[0]['id'], $listing);
+    $product = save_listing($user, (int) $categories[0]['id'], $listing, $media);
     if ($product === null) {
+        rollback_uploaded_media($media);
         api_error('Failed to save product in database.', 500);
     }
 
@@ -194,7 +293,7 @@ function catalog_categories(): ?array
 
 function catalog_products(): ?array
 {
-    $rows = supabase_request('products', ['select' => '*,categories(name)', 'order' => 'id.desc']);
+    $rows = supabase_request('products', ['select' => '*,categories(name),listing_images(media_type)', 'order' => 'id.desc']);
 
     return $rows === null ? null : array_map(normalize_product(...), $rows);
 }
@@ -216,6 +315,14 @@ function catalog_product(int $id): ?array
 function normalize_product(array $product): array
 {
     $product['category'] = $product['categories']['name'] ?? $product['category'] ?? 'Other';
+    $mediaItems = is_array($product['listing_images'] ?? null) ? $product['listing_images'] : [];
+    $product['has_video'] = false;
+    foreach ($mediaItems as $item) {
+        if (($item['media_type'] ?? 'image') === 'video') {
+            $product['has_video'] = true;
+            break;
+        }
+    }
 
     return $product;
 }
@@ -231,9 +338,116 @@ function find_listing_category(string $id, string $name): ?array
     return supabase_request('categories', $filter + ['select' => 'id', 'limit' => 1]);
 }
 
-function save_listing(array $user, int $categoryId, array $listing): ?array
+/**
+ * Validate uploaded media items against the signed-upload path rules.
+ *
+ * @return array{0: list<array{bucket: string, storage_path: string, image_url: string, media_type: string, is_primary: bool}>, 1: ?string}
+ */
+function validate_listing_media(int $userId, mixed $rawMedia): array
 {
-    $image = $listing['image'] !== '' ? $listing['image'] : env('LISTING_DEFAULT_IMAGE_URL');
+    if (!is_array($rawMedia) || $rawMedia === []) {
+        return [[], 'Please upload at least 1 photo for your listing.'];
+    }
+    if (count($rawMedia) > MAX_LISTING_IMAGES + MAX_LISTING_VIDEOS) {
+        return [[], 'Too many media files. Upload up to 10 photos and 1 video.'];
+    }
+
+    $imageCount = 0;
+    $videoCount = 0;
+    $primaryIndex = null;
+    $validated = [];
+    $seenPaths = [];
+
+    foreach ($rawMedia as $item) {
+        if (!is_array($item)) {
+            return [[], 'Invalid media item format.'];
+        }
+
+        $mediaType = input_text($item, 'media_type');
+        $storagePath = ltrim(input_text($item, 'storage_path'), '/');
+        $isPrimary = !empty($item['is_primary']);
+
+        if ($mediaType === 'image') {
+            $pattern = '/^' . $userId . '\/[a-f0-9]{32}\.(jpg|png|webp)$/D';
+            $bucket = 'listing-images';
+            $imageCount++;
+        } elseif ($mediaType === 'video') {
+            $pattern = '/^' . $userId . '\/[a-f0-9]{32}\.(mp4|webm)$/D';
+            $bucket = 'listing-videos';
+            $isPrimary = false;
+            $videoCount++;
+        } else {
+            return [[], 'Invalid media type.'];
+        }
+
+        if (preg_match($pattern, $storagePath) !== 1 || isset($seenPaths[$storagePath])) {
+            return [[], 'Invalid or duplicate uploaded media path.'];
+        }
+        $seenPaths[$storagePath] = true;
+
+        if ($isPrimary && $primaryIndex === null) {
+            $primaryIndex = count($validated);
+        }
+
+        $validated[] = [
+            'bucket' => $bucket,
+            'storage_path' => $storagePath,
+            'image_url' => supabase_storage_public_url($bucket, $storagePath),
+            'media_type' => $mediaType,
+            'is_primary' => false,
+        ];
+    }
+
+    if ($imageCount < 1) {
+        return [[], 'Please upload at least 1 photo for your listing cover.'];
+    }
+    if ($imageCount > MAX_LISTING_IMAGES) {
+        return [[], 'You can upload up to ' . MAX_LISTING_IMAGES . ' photos per listing.'];
+    }
+    if ($videoCount > MAX_LISTING_VIDEOS) {
+        return [[], 'You can upload at most ' . MAX_LISTING_VIDEOS . ' video per listing.'];
+    }
+
+    if ($primaryIndex === null) {
+        foreach ($validated as $index => $item) {
+            if ($item['media_type'] === 'image') {
+                $primaryIndex = $index;
+                break;
+            }
+        }
+    }
+    $validated[$primaryIndex]['is_primary'] = true;
+
+    return [$validated, null];
+}
+
+/**
+ * @param list<array{bucket: string, storage_path: string}> $media
+ */
+function rollback_uploaded_media(array $media): void
+{
+    $byBucket = [];
+    foreach ($media as $item) {
+        $byBucket[$item['bucket']][] = $item['storage_path'];
+    }
+    foreach ($byBucket as $bucket => $paths) {
+        supabase_storage_delete($bucket, $paths);
+    }
+}
+
+/**
+ * @param list<array{bucket: string, storage_path: string, image_url: string, media_type: string, is_primary: bool}> $media
+ */
+function save_listing(array $user, int $categoryId, array $listing, array $media): ?array
+{
+    $coverUrl = null;
+    foreach ($media as $item) {
+        if ($item['is_primary']) {
+            $coverUrl = $item['image_url'];
+            break;
+        }
+    }
+
     $product = supabase_insert('products', [
         'user_id' => (int) $user['id'],
         'title' => $listing['title'],
@@ -243,7 +457,7 @@ function save_listing(array $user, int $categoryId, array $listing): ?array
         'location' => $listing['location'],
         'specs' => $listing['specs'],
         'description' => $listing['description'] !== '' ? $listing['description'] : 'No additional description provided.',
-        'image' => $image,
+        'image' => $coverUrl,
         'seller_name' => $user['name'],
         'date_posted' => date('M d, Y'),
     ]);
@@ -252,18 +466,24 @@ function save_listing(array $user, int $categoryId, array $listing): ?array
         return null;
     }
 
-    // The product row already contains its primary image if the gallery write fails.
-    if ($image !== null) {
-        $galleryImage = supabase_insert('listing_images', [
-            'product_id' => (int) $product['id'],
-            'image_url' => $image,
-            'is_primary' => true,
-            'display_order' => 1,
+    $productId = (int) $product['id'];
+    $galleryRows = [];
+    $order = 1;
+    foreach ($media as $item) {
+        $galleryRows[] = [
+            'product_id' => $productId,
+            'image_url' => $item['image_url'],
+            'storage_path' => $item['storage_path'],
+            'media_type' => $item['media_type'],
+            'is_primary' => $item['is_primary'],
+            'display_order' => $order++,
             'alt_text' => $listing['title'],
-        ]);
-        if ($galleryImage === null) {
-            error_log('RigMarket PH could not save the gallery record for listing ' . (int) $product['id']);
-        }
+        ];
+    }
+
+    $savedGallery = supabase_request('listing_images', method: 'POST', body: $galleryRows);
+    if ($savedGallery === null) {
+        error_log('RigMarket PH could not save the gallery records for listing ' . $productId);
     }
 
     return $product;

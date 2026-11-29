@@ -42,11 +42,229 @@
         return '₱ ' + PRICE_FORMAT.format(price);
     }
 
-    function matchesSearch(product, query, location) {
-        const locationText = (product.location ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const NCR_CITIES = [
+        'caloocan', 'las pinas', 'makati', 'malabon', 'mandaluyong', 'manila',
+        'marikina', 'muntinlupa', 'navotas', 'paranaque', 'pasay', 'pasig',
+        'pateros', 'quezon city', 'san juan', 'taguig', 'valenzuela'
+    ];
 
-        return (!location || locationText.includes(location))
+    function normalizeLocationText(value) {
+        return String(value ?? '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/,/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function matchesLocation(productLocation, selectedLocation) {
+        const searchNorm = normalizeLocationText(selectedLocation);
+        if (!searchNorm) return true;
+
+        const productNorm = normalizeLocationText(productLocation);
+        if (!productNorm) return false;
+        if (productNorm.includes(searchNorm)) return true;
+
+        if (searchNorm === 'metro manila') {
+            return NCR_CITIES.some(city => productNorm.includes(city));
+        }
+
+        const parts = String(selectedLocation).split(',').map(p => normalizeLocationText(p)).filter(Boolean);
+        if (parts.length >= 2) {
+            const [cityPart, provincePart] = parts;
+            const cityBase = cityPart.replace(/\s+city$/, '');
+            const cityMatches = productNorm.includes(cityPart) || (cityBase.length >= 4 && productNorm.includes(cityBase));
+            if (!cityMatches) return false;
+
+            const prodParts = String(productLocation ?? '').split(',').map(p => normalizeLocationText(p)).filter(Boolean);
+            if (prodParts.length >= 2) {
+                return prodParts.slice(1).join(' ').includes(provincePart);
+            }
+            return true;
+        }
+
+        return false;
+    }
+
+    function matchesSearch(product, query, location) {
+        return matchesLocation(product.location, location)
             && (!query || SEARCH_FIELDS.some(field => (product[field] ?? '').toLowerCase().includes(query)));
+    }
+
+    function getPhilippineCities() {
+        const el = document.getElementById('ph-cities-data');
+        if (!el) return [];
+        try {
+            const parsed = JSON.parse(el.textContent || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function initLocationPickers() {
+        const cities = getPhilippineCities();
+        if (!cities.length) return;
+
+        $('[data-location-picker]').each(function () {
+            const $wrapper = $(this);
+            const $input = $wrapper.find('input[role="combobox"]');
+            const $menu = $wrapper.find('[data-location-menu]');
+            const $toggle = $wrapper.find('[data-location-toggle]');
+            const $clear = $wrapper.find('[data-location-clear]');
+            const $arrow = $wrapper.find('[data-location-arrow]');
+            const includeAll = $wrapper.attr('data-include-all') === 'true';
+            const includeRegions = $wrapper.attr('data-include-regions') === 'true';
+
+            const options = [];
+            if (includeAll) options.push({ value: '', label: 'All Locations', search: 'all locations' });
+            if (includeRegions) options.push({ value: 'Metro Manila', label: 'Metro Manila (All NCR Cities)', search: 'metro manila ncr' });
+            cities.forEach(city => options.push({ value: city, label: city, search: normalizeLocationText(city) }));
+
+            let isOpen = false;
+            let activeIndex = -1;
+            let filteredOptions = options;
+
+            function syncClearBtn() {
+                const hasVal = ($input.val() || '').trim().length > 0;
+                $clear.toggleClass('hidden', !hasVal);
+            }
+
+            function renderOptions(queryText) {
+                const q = normalizeLocationText(queryText);
+                if (!q) {
+                    filteredOptions = options;
+                } else {
+                    const starts = [];
+                    const contains = [];
+                    options.forEach(opt => {
+                        if (opt.value === '') return;
+                        if (opt.search.startsWith(q)) {
+                            starts.push(opt);
+                        } else if (opt.search.includes(q)) {
+                            contains.push(opt);
+                        }
+                    });
+                    filteredOptions = [...starts, ...contains];
+                }
+
+                activeIndex = -1;
+                $menu.empty();
+
+                if (!filteredOptions.length) {
+                    $menu.append('<div class="px-4 py-3 text-sm text-slate-400 text-center">No matching Philippine city found</div>');
+                    return;
+                }
+
+                const currentNorm = normalizeLocationText($input.val());
+                filteredOptions.forEach((opt, idx) => {
+                    const isSelected = (opt.value === '' && currentNorm === '')
+                        || (opt.value !== '' && normalizeLocationText(opt.value) === currentNorm);
+                    const $item = $('<div>')
+                        .attr({ role: 'option', 'data-index': idx, 'aria-selected': isSelected ? 'true' : 'false' })
+                        .addClass('location-option px-4 py-2 text-sm cursor-pointer flex items-center justify-between transition-colors '
+                            + (isSelected ? 'bg-slate-700/70 text-white font-medium' : 'text-slate-300 hover:bg-slate-700/80 hover:text-white'))
+                        .append($('<span>').text(opt.label))
+                        .append($('<i class="fas fa-check text-xs text-brand">').toggleClass('hidden', !isSelected));
+                    $menu.append($item);
+                });
+            }
+
+            function openMenu(filterText) {
+                renderOptions(filterText ?? $input.val());
+                $menu.removeClass('hidden');
+                $input.attr('aria-expanded', 'true');
+                $arrow.addClass('rotate-180 text-brand').removeClass('text-slate-400');
+                isOpen = true;
+            }
+
+            function closeMenu() {
+                if (!isOpen) return;
+                $menu.addClass('hidden');
+                $input.attr('aria-expanded', 'false');
+                $arrow.removeClass('rotate-180 text-brand').addClass('text-slate-400');
+                isOpen = false;
+                activeIndex = -1;
+            }
+
+            function selectOption(opt) {
+                $input.val(opt.value);
+                syncClearBtn();
+                closeMenu();
+                $input.trigger('change');
+            }
+
+            function highlightOption(index) {
+                const $items = $menu.find('.location-option');
+                if (!$items.length) return;
+                activeIndex = (index + $items.length) % $items.length;
+                $items.removeClass('bg-brand/20 text-white');
+                const $active = $items.eq(activeIndex).addClass('bg-brand/20 text-white');
+                $active[0]?.scrollIntoView({ block: 'nearest' });
+            }
+
+            $input.on('focus', function () {
+                openMenu($input.val());
+            });
+
+            $input.on('input', function () {
+                syncClearBtn();
+                openMenu($input.val());
+            });
+
+            $input.on('keydown', function (e) {
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (!isOpen) openMenu($input.val());
+                    highlightOption(activeIndex + 1);
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (!isOpen) openMenu($input.val());
+                    highlightOption(activeIndex <= 0 ? filteredOptions.length - 1 : activeIndex - 1);
+                } else if (e.key === 'Enter' && isOpen && activeIndex >= 0 && filteredOptions[activeIndex]) {
+                    e.preventDefault();
+                    selectOption(filteredOptions[activeIndex]);
+                } else if (e.key === 'Escape') {
+                    closeMenu();
+                }
+            });
+
+            $menu.on('mousedown', '.location-option', function (e) {
+                e.preventDefault();
+                const idx = Number($(this).attr('data-index'));
+                if (filteredOptions[idx]) {
+                    selectOption(filteredOptions[idx]);
+                }
+            });
+
+            $toggle.on('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (isOpen) {
+                    closeMenu();
+                } else {
+                    $input.focus();
+                    openMenu('');
+                }
+            });
+
+            $clear.on('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                $input.val('');
+                syncClearBtn();
+                $input.trigger('input').trigger('change').focus();
+            });
+
+            $(document).on('click', function (e) {
+                if (!$(e.target).closest($wrapper).length) {
+                    closeMenu();
+                }
+            });
+
+            syncClearBtn();
+        });
     }
 
     function categoryNames(categories, products) {
@@ -78,11 +296,16 @@
         const safeIndex = (typeof index === 'number' && !isNaN(index)) ? index : 0;
         const delayStyle = `style="animation-delay: ${(safeIndex % CATALOG_PAGE_SIZE) * 35}ms;"`;
 
+        const videoBadge = product.has_video
+            ? '<span class="absolute bottom-2 left-2 bg-slate-900/90 text-white text-[11px] px-2 py-0.5 rounded shadow flex items-center gap-1 font-medium"><i class="fas fa-play text-brand text-[9px]"></i> Video</span>'
+            : '';
+
         return `
             <a href="details.php?id=${escapeHtml(product.id)}" ${delayStyle} class="listing-card-animate bg-slate-800 border border-slate-700 rounded-lg overflow-hidden hover:shadow-xl hover:border-brand hover:-translate-y-1 transition-all duration-200 flex flex-col relative group cursor-pointer block">
                 ${statusBadge}
                 <div class="relative overflow-hidden">
                     <img ${product.image ? `src="${escapeHtml(product.image)}"` : ''} alt="${escapeHtml(product.title)}" loading="lazy" width="400" height="192" onerror="this.onerror=null;this.removeAttribute('src');this.classList.add('bg-slate-700');" class="w-full h-48 object-cover bg-slate-700 group-hover:scale-105 transition-transform duration-300">
+                    ${videoBadge}
                     <span class="absolute top-2 right-2 bg-slate-900/90 text-white text-xs px-2 py-1 rounded shadow">${escapeHtml(product.category)}</span>
                 </div>
                 <div class="p-4 flex-grow flex flex-col">
@@ -163,67 +386,11 @@
             animateGridUpdate();
         });
 
-        // custom animated location dropdown
-        const $customLocBtn = $('#custom-location-btn');
-        const $customLocMenu = $('#custom-location-menu');
-        const $customLocArrow = $('#custom-location-arrow');
-        const $customLocLabel = $('#custom-location-selected-text');
-        const $nativeLocSelect = $('#home-location-select');
-
-        function openLocationDropdown() {
-            $customLocMenu.removeClass('opacity-0 invisible -translate-y-2 pointer-events-none')
-                .addClass('opacity-100 visible translate-y-0 pointer-events-auto');
-            $customLocArrow.addClass('rotate-180 text-brand').removeClass('text-slate-400');
-        }
-
-        function closeLocationDropdown() {
-            $customLocMenu.addClass('opacity-0 invisible -translate-y-2 pointer-events-none')
-                .removeClass('opacity-100 visible translate-y-0 pointer-events-auto');
-            $customLocArrow.removeClass('rotate-180 text-brand').addClass('text-slate-400');
-        }
-
-        $customLocBtn.on('click', function (e) {
-            e.stopPropagation();
-            if ($customLocMenu.hasClass('opacity-100')) {
-                closeLocationDropdown();
-            } else {
-                openLocationDropdown();
-            }
-        });
-
-        $('.custom-location-option').on('click', function (e) {
-            e.stopPropagation();
-            const val = $(this).attr('data-value') || '';
-            const text = $(this).attr('data-text') || $(this).find('span').text();
-
-            $customLocLabel.text(text);
-            $nativeLocSelect.val(val).trigger('change');
-
-            $('.custom-location-option').removeClass('bg-slate-700/50 text-white font-medium').addClass('text-slate-300');
-            $('.custom-location-option .check-icon').addClass('hidden');
-
-            $(this).addClass('bg-slate-700/50 text-white font-medium').removeClass('text-slate-300');
-            $(this).find('.check-icon').removeClass('hidden');
-
-            closeLocationDropdown();
-        });
-
-        $(document).on('click', function (e) {
-            if (!$(e.target).closest('#custom-location-wrapper').length) {
-                closeLocationDropdown();
-            }
-        });
-
-        $(document).on('keydown', function (e) {
-            if (e.key === 'Escape') {
-                closeLocationDropdown();
-            }
-        });
-
         $('#search-form').submit(function (e) {
             e.preventDefault();
             searchQuery = ($('#home-search-input').val() || '').trim().toLowerCase();
-            searchLocation = ($('#home-location-select').val() || '').trim().toLowerCase();
+            const rawLocation = ($('#home-location-input').val() || '').trim();
+            searchLocation = rawLocation;
 
             // reset category to all
             currentCategory = 'All';
@@ -234,7 +401,7 @@
             if (searchQuery || searchLocation) {
                 let tags = [];
                 if (searchQuery) tags.push(`"${$('#home-search-input').val().trim()}"`);
-                if (searchLocation) tags.push(`Location: ${$('#home-location-select option:selected').text()}`);
+                if (searchLocation) tags.push(`Location: ${rawLocation}`);
                 $('#fresh-listings-title').text(`Search Results for ${tags.join(', ')}`);
             } else {
                 $('#fresh-listings-title').text('Fresh Listings');
@@ -317,7 +484,7 @@
             let maxPrice = Number($('#max-price').val() || Infinity);
 
             let searchQuery = ($('#market-search-input').val() || '').trim().toLowerCase();
-            let searchLocation = ($('#market-location-select').val() || '').trim().toLowerCase();
+            let searchLocation = ($('#market-location-input').val() || '').trim();
 
             filteredData = products.filter(p => {
                 let catMatch = selectedCategories.length === 0 || selectedCategories.includes(p.category);
@@ -353,7 +520,7 @@
             if (searchQuery || searchLocation) {
                 let tags = [];
                 if (searchQuery) tags.push(`"${searchQuery}"`);
-                if (searchLocation) tags.push(`Location: ${$('#market-location-select option:selected').text()}`);
+                if (searchLocation) tags.push(`Location: ${searchLocation}`);
                 resultTitle = `Search Results for ${tags.join(', ')} (${filteredData.length} found)`;
             }
             $('#market-results-title').text(resultTitle);
@@ -394,7 +561,7 @@
         });
 
         renderFilteredProducts();
-        $('.filter-category, .filter-condition, .filter-brand, #min-price, #max-price, #sort-select, #market-search-input, #market-location-select').on('change input', function () {
+        $('.filter-category, .filter-condition, .filter-brand, #min-price, #max-price, #sort-select, #market-search-input, #market-location-input').on('change input', function () {
             currentPage = 1;
             renderFilteredProducts();
         });
@@ -409,25 +576,71 @@
     // Listing details
 
     function renderGallery(product) {
-        const images = [...(product.listing_images ?? [])].sort((a, b) => a.display_order - b.display_order);
+        const mediaItems = [...(product.listing_images ?? [])].sort((a, b) => {
+            if (Boolean(a.is_primary) !== Boolean(b.is_primary)) {
+                return a.is_primary ? -1 : 1;
+            }
+            return (a.display_order ?? 0) - (b.display_order ?? 0);
+        });
         const mainImage = $('#detail-image').attr('alt', product.title);
-        const primaryImage = images.find(image => image.is_primary)?.image_url;
-        const initialImage = primaryImage || product.image || images[0]?.image_url;
-        if (initialImage) mainImage.attr('src', initialImage);
-        if (images.length < 2) return;
+        const mainVideo = $('#detail-video');
+        const primaryItem = mediaItems.find(item => item.is_primary && (item.media_type || 'image') === 'image')
+            || mediaItems.find(item => (item.media_type || 'image') === 'image');
+        const initialImage = primaryItem?.image_url || product.image;
 
-        const strip = $('<div class="flex flex-wrap gap-2 p-3 w-full bg-slate-950/70 justify-center border-t border-slate-700">');
-        for (const image of images) {
-            const thumb = $('<button type="button" class="rounded border-2 border-slate-700 hover:border-brand transition">').append(
-                $('<img class="w-14 h-14 object-cover rounded">').attr({ src: image.image_url, alt: image.alt_text || product.title })
-            ).on('click', () => {
+        function showImage(url) {
+            if (mainVideo.length && mainVideo[0]) {
+                mainVideo[0].pause();
+                mainVideo.addClass('hidden');
+            }
+            if (url) mainImage.attr('src', url);
+            mainImage.removeClass('hidden');
+        }
+
+        function showVideo(url) {
+            mainImage.addClass('hidden');
+            if (mainVideo.attr('src') !== url) {
+                mainVideo.attr('src', url);
+            }
+            mainVideo.removeClass('hidden');
+        }
+
+        showImage(initialImage);
+        if (mediaItems.length < 2) return;
+
+        const strip = $('<div class="flex flex-wrap gap-2 p-3 w-full bg-slate-950/80 justify-center border-t border-slate-700">');
+        mediaItems.forEach((item, idx) => {
+            const isVideo = (item.media_type || 'image') === 'video';
+            const isInitial = (!isVideo && item.image_url === initialImage) || (idx === 0 && !initialImage);
+            const thumb = $('<button type="button" class="relative rounded border-2 overflow-hidden transition focus:outline-none">')
+                .addClass(isInitial ? 'border-brand' : 'border-slate-700 hover:border-brand');
+
+            if (isVideo) {
+                thumb.attr('aria-label', 'Play listing video').append(
+                    $('<div class="w-14 h-14 bg-slate-800 flex flex-col items-center justify-center text-white">').append(
+                        $('<i class="fas fa-play-circle text-brand text-xl"></i>'),
+                        $('<span class="text-[10px] font-semibold text-slate-300 mt-0.5">Video</span>')
+                    )
+                );
+            } else {
+                thumb.append(
+                    $('<img class="w-14 h-14 object-cover block">').attr({ src: item.image_url, alt: item.alt_text || product.title })
+                );
+            }
+
+            thumb.on('click', () => {
                 strip.children().removeClass('border-brand').addClass('border-slate-700');
                 thumb.addClass('border-brand').removeClass('border-slate-700');
-                mainImage.attr('src', image.image_url);
+                if (isVideo) {
+                    showVideo(item.image_url);
+                } else {
+                    showImage(item.image_url);
+                }
             });
             strip.append(thumb);
-        }
-        mainImage.after(strip);
+        });
+
+        $('#detail-media-column').append(strip);
     }
 
     function renderRelated(products, product) {
@@ -488,10 +701,225 @@
 
     // New listings
 
+    const MAX_LISTING_IMAGES = 10;
+    const MAX_LISTING_VIDEOS = 1;
+    const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+    const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
+    const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const VIDEO_MIMES = new Set(['video/mp4', 'video/webm']);
+
+    function formatFileSize(bytes) {
+        if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    }
+
+    function uploadToSignedUrl(uploadUrl, file, onProgress) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('PUT', uploadUrl, true);
+            xhr.setRequestHeader('Content-Type', file.type);
+            xhr.upload.onprogress = event => {
+                if (event.lengthComputable && typeof onProgress === 'function') {
+                    onProgress(event.loaded, event.total);
+                }
+            };
+            xhr.onload = () => {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    resolve();
+                } else {
+                    reject(new Error('Cloud upload failed (HTTP ' + xhr.status + ').'));
+                }
+            };
+            xhr.onerror = () => reject(new Error('Network error while uploading ' + file.name + '.'));
+            xhr.send(file);
+        });
+    }
+
     async function initListing() {
         const $form = $('#listing-form');
         const $category = $('#post-category');
         const $submit = $form.find('button[type="submit"]');
+        const $dropzone = $('#media-dropzone');
+        const $fileInput = $('#post-media');
+        const $previews = $('#media-previews');
+        const $mediaCount = $('#media-count');
+        const $mediaError = $('#media-error');
+        const $mediaHint = $('#media-hint');
+        const $progressWrap = $('#upload-progress-wrap');
+        const $progressBar = $('#upload-progress-bar');
+        const $progressPct = $('#upload-progress-pct');
+        const $progressLabel = $('#upload-progress-label');
+
+        const selectedMedia = [];
+        let nextMediaId = 1;
+
+        function showMediaError(message) {
+            if (!message) {
+                $mediaError.addClass('hidden').text('');
+            } else {
+                $mediaError.removeClass('hidden').text(message);
+            }
+        }
+
+        function ensureCoverImage() {
+            const hasPrimary = selectedMedia.some(item => item.mediaType === 'image' && item.isPrimary);
+            if (!hasPrimary) {
+                const firstImage = selectedMedia.find(item => item.mediaType === 'image');
+                if (firstImage) firstImage.isPrimary = true;
+            }
+        }
+
+        function renderMediaPreviews() {
+            ensureCoverImage();
+            const imageCount = selectedMedia.filter(item => item.mediaType === 'image').length;
+            const videoCount = selectedMedia.filter(item => item.mediaType === 'video').length;
+            $mediaCount.text(`${imageCount}/${MAX_LISTING_IMAGES} photos • ${videoCount}/${MAX_LISTING_VIDEOS} video`);
+
+            $previews.empty();
+            if (selectedMedia.length === 0) {
+                $previews.addClass('hidden');
+                $mediaHint.addClass('hidden');
+                return;
+            }
+
+            $previews.removeClass('hidden');
+            $mediaHint.toggleClass('hidden', imageCount < 2);
+
+            selectedMedia.forEach(item => {
+                const isImage = item.mediaType === 'image';
+                const $card = $('<div class="relative rounded-lg overflow-hidden border-2 bg-slate-900 group">')
+                    .addClass(item.isPrimary ? 'border-brand' : 'border-slate-700');
+
+                if (isImage) {
+                    const $mediaBtn = $('<button type="button" class="block w-full text-left focus:outline-none" title="Set as cover photo">').append(
+                        $('<img class="w-full h-28 object-cover block">').attr({ src: item.previewUrl, alt: item.file.name })
+                    ).on('click', () => {
+                        selectedMedia.forEach(m => { m.isPrimary = false; });
+                        item.isPrimary = true;
+                        renderMediaPreviews();
+                    });
+                    $card.append($mediaBtn);
+                } else {
+                    $card.append(
+                        $('<div class="relative w-full h-28 bg-black flex items-center justify-center">').append(
+                            $('<video class="w-full h-28 object-cover opacity-80" muted playsinline preload="metadata">').attr('src', item.previewUrl),
+                            $('<span class="absolute inset-0 flex items-center justify-center pointer-events-none"><i class="fas fa-play-circle text-brand text-3xl drop-shadow"></i></span>')
+                        )
+                    );
+                }
+
+                if (item.isPrimary) {
+                    $card.append('<span class="absolute top-1.5 left-1.5 bg-brand text-white text-[10px] font-bold px-2 py-0.5 rounded shadow uppercase tracking-wide"><i class="fas fa-star mr-1"></i>Cover</span>');
+                } else if (!isImage) {
+                    $card.append('<span class="absolute top-1.5 left-1.5 bg-slate-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow uppercase tracking-wide">Video</span>');
+                }
+
+                const $removeBtn = $('<button type="button" aria-label="Remove file" class="absolute top-1.5 right-1.5 bg-slate-900/85 hover:bg-red-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs transition shadow">&times;</button>')
+                    .on('click', event => {
+                        event.stopPropagation();
+                        URL.revokeObjectURL(item.previewUrl);
+                        const idx = selectedMedia.findIndex(m => m.id === item.id);
+                        if (idx !== -1) selectedMedia.splice(idx, 1);
+                        showMediaError('');
+                        renderMediaPreviews();
+                    });
+                $card.append($removeBtn);
+
+                $card.append(
+                    $('<div class="px-2 py-1 bg-slate-800/90 text-[11px] text-slate-300 flex justify-between items-center gap-1">').append(
+                        $('<span class="truncate">').text(item.file.name),
+                        $('<span class="text-slate-400 flex-shrink-0">').text(formatFileSize(item.file.size))
+                    )
+                );
+
+                $previews.append($card);
+            });
+        }
+
+        function addFiles(fileList) {
+            showMediaError('');
+            const errors = [];
+
+            for (const file of Array.from(fileList)) {
+                const isImage = IMAGE_MIMES.has(file.type);
+                const isVideo = VIDEO_MIMES.has(file.type);
+
+                if (!isImage && !isVideo) {
+                    errors.push(`${file.name}: unsupported format (use JPG, PNG, WebP, MP4, or WebM).`);
+                    continue;
+                }
+                if (isImage) {
+                    if (file.size > MAX_IMAGE_BYTES) {
+                        errors.push(`${file.name}: exceeds 5 MB image limit.`);
+                        continue;
+                    }
+                    const imageCount = selectedMedia.filter(m => m.mediaType === 'image').length;
+                    if (imageCount >= MAX_LISTING_IMAGES) {
+                        errors.push(`Maximum ${MAX_LISTING_IMAGES} photos allowed per listing.`);
+                        continue;
+                    }
+                } else {
+                    if (file.size > MAX_VIDEO_BYTES) {
+                        errors.push(`${file.name}: exceeds 25 MB video limit.`);
+                        continue;
+                    }
+                    const videoCount = selectedMedia.filter(m => m.mediaType === 'video').length;
+                    if (videoCount >= MAX_LISTING_VIDEOS) {
+                        errors.push(`Maximum ${MAX_LISTING_VIDEOS} video allowed per listing.`);
+                        continue;
+                    }
+                }
+
+                selectedMedia.push({
+                    id: nextMediaId++,
+                    file,
+                    mediaType: isImage ? 'image' : 'video',
+                    previewUrl: URL.createObjectURL(file),
+                    isPrimary: false,
+                });
+            }
+
+            if (errors.length > 0) {
+                showMediaError(errors[0]);
+            }
+            renderMediaPreviews();
+        }
+
+        $dropzone.on('click', () => $fileInput.trigger('click'));
+        $dropzone.on('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                $fileInput.trigger('click');
+            }
+        });
+        $fileInput.on('click', event => event.stopPropagation());
+        $fileInput.on('change', function () {
+            if (this.files && this.files.length > 0) {
+                addFiles(this.files);
+                this.value = '';
+            }
+        });
+
+        $dropzone.on('dragenter dragover', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            $dropzone.addClass('border-brand bg-slate-800/80');
+        });
+        $dropzone.on('dragleave dragend', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            $dropzone.removeClass('border-brand bg-slate-800/80');
+        });
+        $dropzone.on('drop', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            $dropzone.removeClass('border-brand bg-slate-800/80');
+            const files = event.originalEvent?.dataTransfer?.files;
+            if (files && files.length > 0) {
+                addFiles(files);
+            }
+        });
+
         const categories = await loadCategories().catch(() => []);
 
         if (categories.length === 0) {
@@ -507,7 +935,20 @@
 
         $form.on('submit', async function (event) {
             event.preventDefault();
-            $submit.prop('disabled', true).text('Posting Listing...');
+            showMediaError('');
+
+            const hasPhoto = selectedMedia.some(item => item.mediaType === 'image');
+            if (!hasPhoto) {
+                showMediaError('Please add at least 1 photo for your listing cover.');
+                $dropzone.focus();
+                return;
+            }
+
+            $submit.prop('disabled', true).text('Preparing upload...');
+            $progressWrap.removeClass('hidden');
+            $progressBar.css('width', '0%');
+            $progressPct.text('0%');
+            $progressLabel.text('Preparing secure upload...');
 
             try {
                 if (!await getSession()) {
@@ -516,11 +957,69 @@
                     return;
                 }
 
-                const result = await request('create_listing', { method: 'POST', body: new FormData(this) });
+                // Order: primary cover photo first, then remaining photos, then optional video
+                const ordered = [
+                    ...selectedMedia.filter(m => m.mediaType === 'image' && m.isPrimary),
+                    ...selectedMedia.filter(m => m.mediaType === 'image' && !m.isPrimary),
+                    ...selectedMedia.filter(m => m.mediaType === 'video'),
+                ];
+
+                const signRes = await request('sign_upload', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        files: ordered.map(m => ({ type: m.file.type, size: m.file.size })),
+                    }),
+                });
+
+                const uploads = signRes.uploads;
+                const totalBytes = ordered.reduce((sum, item) => sum + item.file.size, 0) || 1;
+                const loadedPerFile = new Array(ordered.length).fill(0);
+
+                const updateProgress = () => {
+                    const loaded = loadedPerFile.reduce((sum, n) => sum + n, 0);
+                    const pct = Math.min(100, Math.round((loaded / totalBytes) * 100));
+                    $progressBar.css('width', pct + '%');
+                    $progressPct.text(pct + '%');
+                };
+
+                for (let i = 0; i < ordered.length; i++) {
+                    $progressLabel.text(`Uploading ${i + 1} of ${ordered.length}: ${ordered[i].file.name}`);
+                    await uploadToSignedUrl(uploads[i].upload_url, ordered[i].file, loaded => {
+                        loadedPerFile[i] = loaded;
+                        updateProgress();
+                    });
+                    loadedPerFile[i] = ordered[i].file.size;
+                    updateProgress();
+                }
+
+                $progressLabel.text('Saving listing...');
+                $submit.text('Saving Listing...');
+
+                const payload = {
+                    title: $('#post-title').val().trim(),
+                    category_id: $('#post-category').val(),
+                    price: parseInt($('#post-price').val(), 10),
+                    condition: $('#post-condition').val(),
+                    location: $('#post-location').val().trim(),
+                    specs: $('#post-specs').val().trim(),
+                    media: ordered.map((item, i) => ({
+                        storage_path: uploads[i].storage_path,
+                        media_type: uploads[i].media_type,
+                        is_primary: item.isPrimary,
+                    })),
+                };
+
+                const result = await request('create_listing', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
                 alert(result.message);
                 window.location.href = 'products.php';
             } catch (error) {
-                alert(error.message || 'An error occurred while posting your listing. Please try again.');
+                showMediaError(error.message || 'An error occurred while posting your listing. Please try again.');
+                $progressWrap.addClass('hidden');
                 $submit.prop('disabled', false).text('Post Listing');
             }
         });
@@ -719,6 +1218,7 @@
         $('#mobile-menu-btn').on('click', () => $('#mobile-menu').slideToggle('fast'));
         $('#filter-toggle-btn').on('click', () => $('#sidebar-filters').slideToggle('fast'));
         initAuthTabs();
+        initLocationPickers();
         getSession().then(updateNavigation);
 
         const pages = {

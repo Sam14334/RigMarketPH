@@ -17,18 +17,21 @@ $activePage = 'products.php';
     <div class="container mx-auto px-4 py-8 flex-grow">
         <!-- search bar -->
         <div class="mb-8">
-            <form id="market-search-form" class="flex flex-col md:flex-row bg-slate-800 border border-slate-700 rounded-lg overflow-hidden shadow-lg p-1">
+            <form id="market-search-form" class="flex flex-col md:flex-row bg-slate-800 border border-slate-700 rounded-lg overflow-visible shadow-lg p-1 relative z-30">
                 <div class="flex-grow flex items-center px-4 py-3 md:border-r border-slate-700">
                     <i class="fas fa-search text-gray-400 mr-3"></i>
                     <input id="market-search-input" type="text" placeholder="Search for RTX 3060, Keyboards, Monitors..." class="w-full focus:outline-none bg-transparent text-white placeholder-gray-400">
                 </div>
-                <div class="flex-grow flex items-center px-4 py-3 md:border-r border-slate-700 mt-2 md:mt-0">
-                    <i class="fas fa-map-marker-alt text-brand mr-3"></i>
-                    <select id="market-location-select" class="w-full focus:outline-none bg-transparent text-white cursor-pointer appearance-none">
-                        <?php foreach (LOCATIONS as $value => $label): ?>
-                            <option value="<?= escape($value) ?>" class="bg-slate-800"><?= escape($label) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                <div class="relative flex-grow flex items-center px-4 py-3 md:border-r border-slate-700 mt-2 md:mt-0" data-location-picker data-include-all="true" data-include-regions="true">
+                    <i class="fas fa-map-marker-alt text-brand mr-3 flex-shrink-0"></i>
+                    <input type="text" autocomplete="off" id="market-location-input" placeholder="All Locations (type a city...)" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="market-location-menu" class="w-full focus:outline-none bg-transparent text-white placeholder-slate-300 pr-12">
+                    <button type="button" data-location-clear aria-label="Clear location" class="hidden absolute right-10 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 focus:outline-none">
+                        <i class="fas fa-times text-xs"></i>
+                    </button>
+                    <button type="button" data-location-toggle aria-label="Toggle Philippine cities list" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-brand p-1 focus:outline-none">
+                        <i class="fas fa-chevron-down text-xs transition-transform duration-200" data-location-arrow></i>
+                    </button>
+                    <div id="market-location-menu" data-location-menu role="listbox" class="hidden absolute left-0 right-0 top-full mt-2 bg-slate-800 border border-slate-700 rounded-lg shadow-2xl py-1.5 z-50 max-h-60 overflow-y-auto text-left" style="scrollbar-width: thin; scrollbar-color: #475569 #1e293b;"></div>
                 </div>
                 <button type="submit" class="bg-brand hover:bg-brandDark text-white font-bold py-3 px-8 mt-2 md:mt-0 rounded-md transition w-full md:w-auto shadow-md">
                     Search

@@ -53,12 +53,13 @@ CREATE INDEX IF NOT EXISTS idx_products_category_id ON public.products(category_
 CREATE INDEX IF NOT EXISTS idx_products_user_id ON public.products(user_id);
 CREATE INDEX IF NOT EXISTS idx_products_status ON public.products(status);
 
--- 4. LISTING IMAGES TABLE (Multi-Image Gallery Support)
+-- 4. LISTING IMAGES TABLE (Multi-Image & Video Gallery Support)
 CREATE TABLE IF NOT EXISTS public.listing_images (
     id SERIAL PRIMARY KEY,
     product_id INT NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
     image_url TEXT NOT NULL,
     storage_path TEXT NULL,
+    media_type VARCHAR(10) NOT NULL DEFAULT 'image' CHECK (media_type IN ('image', 'video')),
     is_primary BOOLEAN NOT NULL DEFAULT FALSE,
     display_order INT NOT NULL DEFAULT 0,
     alt_text VARCHAR(255) NULL,
