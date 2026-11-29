@@ -18,7 +18,7 @@
         }
     </script>
     <style>
-        /* Custom scrollbar for dropdown menu */
+        /* Location dropdown bar: custom dark scrollbar for the city list */
         .custom-scrollbar::-webkit-scrollbar {
             width: 7px;
         }
@@ -34,12 +34,40 @@
             background: #D2232A;
         }
 
-        /* Hide horizontal scrollbar for category tabs */
+        /* Category filter bar: hide horizontal scrollbar while keeping swipe/scroll working */
         .hide-scrollbar::-webkit-scrollbar {
             display: none;
         }
 
-        /* Smooth fading slide-up entrance animation for listings */
+        /* Global page defaults: brand-red text highlight, smooth scrolling, and visible keyboard focus */
+        ::selection { background: #D2232A; color: #fff; }
+        html { scroll-behavior: smooth; }
+        a:focus-visible, button:focus-visible, input:focus-visible {
+            outline: 2px solid #D2232A;
+            outline-offset: 3px;
+            border-radius: 6px;
+        }
+
+        /* Category filter pills: keep the selected pill solid red with white text on hover and focus */
+        .home-category-btn { min-height: 40px; }
+        .home-category-btn.active-category,
+        .home-category-btn.active-category:hover,
+        .home-category-btn.active-category:focus-visible {
+            background-color: #D2232A;
+            border-color: #D2232A;
+            color: #fff;
+        }
+
+        /* Hero banner text: balanced line wrapping and tighter heading letter spacing */
+        .hero-title { text-wrap: balance; letter-spacing: -0.02em; }
+        .hero-sub { text-wrap: pretty; }
+
+        /* Fresh Listings loading state: shimmer animation on placeholder cards before products load */
+        .skeleton-card { background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; overflow: hidden; }
+        .skeleton-block { background: linear-gradient(90deg, #273449 0%, #334155 50%, #273449 100%); background-size: 200% 100%; animation: skeletonShimmer 1.4s linear infinite; }
+        @keyframes skeletonShimmer { to { background-position: -200% 0; } }
+
+        /* Fresh Listings product cards: fade and slide up when filtering or loading */
         @keyframes listingFadeSlideUp {
             0% {
                 opacity: 0;
@@ -50,49 +78,21 @@
                 transform: translateY(0);
             }
         }
-
-        /* Browser surfaces themed to the palette */
-        ::selection { background: #D2232A; color: #fff; }
-        html { scroll-behavior: smooth; }
-        a:focus-visible, button:focus-visible, input:focus-visible {
-            outline: 2px solid #D2232A;
-            outline-offset: 3px;
-            border-radius: 6px;
+        .listing-card-animate {
+            animation: listingFadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+            will-change: transform, opacity;
         }
 
-        /* Active category pill: solid fill so the current filter reads at a glance */
-        .home-category-btn { min-height: 40px; }
-        .home-category-btn.active-category,
-        .home-category-btn.active-category:hover,
-        .home-category-btn.active-category:focus-visible {
-            background-color: #D2232A;
-            border-color: #D2232A;
-            color: #fff;
-        }
-
-        /* Hero headline: solid, balanced wrapping */
-        .hero-title { text-wrap: balance; letter-spacing: -0.02em; }
-        .hero-sub { text-wrap: pretty; }
-
-        /* Loading skeleton */
-        .skeleton-card { background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; overflow: hidden; }
-        .skeleton-block { background: linear-gradient(90deg, #273449 0%, #334155 50%, #273449 100%); background-size: 200% 100%; animation: skeletonShimmer 1.4s linear infinite; }
-        @keyframes skeletonShimmer { to { background-position: -200% 0; } }
-
+        /* Accessibility: disable animations and smooth scrolling if the user prefers reduced motion */
         @media (prefers-reduced-motion: reduce) {
             html { scroll-behavior: auto; }
             .listing-card-animate, .skeleton-block { animation: none !important; }
             * { transition-duration: 0.01ms !important; }
         }
-
-        .listing-card-animate {
-            animation: listingFadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-            will-change: transform, opacity;
-        }
     </style>
 </head>
 <body class="bg-slate-900 text-slate-100 font-sans">
-    <!-- navbar -->
+    <!-- Top navigation bar (stays pinned to top while scrolling) -->
     <nav class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-50 shadow-sm">
         <div class="container mx-auto px-4 py-3 flex justify-between items-center">
             <a href="index.php" class="text-2xl font-bold text-brand tracking-tight">
@@ -112,7 +112,7 @@
             </button>
         </div>
 
-        <!-- mobile menu -->
+        <!-- Mobile navigation drawer (shown on small screens via hamburger button) -->
         <div id="mobile-menu" class="hidden md:hidden bg-slate-800 border-t border-slate-700 shadow-lg">
             <div class="flex flex-col px-4 py-2 space-y-3">
                 <a href="index.php" class="text-brand font-semibold block py-1">Home</a>
@@ -124,7 +124,7 @@
         </div>
     </nav>
 
-    <!-- hero section -->
+    <!-- Hero banner: main title, subtitle, and search + location bar -->
     <header class="relative bg-slate-900 text-white py-24 px-4 z-30">
         <div class="absolute inset-0 z-0 overflow-hidden pointer-events-none">
             <img src="https://bwtggiazgqmcwxxrzswl.supabase.co/storage/v1/object/public/website-images/GIGABYTE%20GAMING%20A16.jpg" alt="PC Gaming Setup" class="w-full h-full object-cover opacity-30">
@@ -141,7 +141,7 @@
                     <input id="home-search-input" type="text" placeholder="Search for RTX 3060, Keyboards..." class="w-full focus:outline-none bg-transparent text-white placeholder-gray-400">
                 </div>
                 <div class="relative flex-grow flex items-center px-4 py-3 md:border-r border-slate-700 mt-2 md:mt-0" id="custom-location-wrapper">
-                    <!-- Hidden native select for full backward compatibility with search and filter logic -->
+                    <!-- Location bar: hidden <select> kept in sync with the custom dropdown for search filtering -->
                     <select id="home-location-select" class="hidden">
                         <option value="" selected>All Locations</option>
                         <option value="metro manila">Metro Manila</option>
@@ -158,7 +158,7 @@
                         <option value="davao">Davao</option>
                     </select>
 
-                    <!-- Custom Dropdown Button -->
+                    <!-- Location bar: button that shows the currently picked city and opens the list -->
                     <button type="button" id="custom-location-btn" class="w-full flex items-center justify-between text-left focus:outline-none bg-transparent text-white cursor-pointer select-none group">
                         <span class="flex items-center truncate">
                             <i class="fas fa-map-marker-alt text-brand mr-3 transition-transform duration-200 group-hover:scale-110"></i>
@@ -167,7 +167,7 @@
                         <i id="custom-location-arrow" class="fas fa-chevron-down text-xs text-slate-400 ml-2 transition-transform duration-300 ease-in-out"></i>
                     </button>
 
-                    <!-- Animated Dropdown Menu (max-height set for 4 items, then smoothly scrollable) -->
+                    <!-- Location bar: scrollable city dropdown list (shows 4 items at a time) -->
                     <div id="custom-location-menu" class="custom-scrollbar absolute left-0 right-0 top-full mt-2 bg-slate-800/98 backdrop-blur-md border border-slate-700 rounded-lg shadow-2xl py-1.5 z-50 transition-all duration-200 ease-out origin-top opacity-0 invisible -translate-y-2 pointer-events-none max-h-[172px] overflow-y-auto" style="scrollbar-width: thin; scrollbar-color: #475569 #1e293b;">
                         <div class="custom-location-option px-4 py-2.5 text-sm text-white hover:bg-slate-700/80 hover:text-brand cursor-pointer flex items-center justify-between transition-colors font-medium bg-slate-700/50" data-value="" data-text="All Locations">
                             <span>All Locations</span>
@@ -230,7 +230,7 @@
         </div>
     </header>
 
-    <!-- fresh listings -->
+    <!-- Fresh Listings section: category filter pills and product card grid -->
     <section class="py-10 bg-slate-900 border-t border-slate-800 relative z-10">
         <div class="container mx-auto px-4">
             <div class="flex justify-between items-end mb-4">
@@ -238,7 +238,7 @@
                 <a href="products.php" class="text-brand hover:underline font-semibold">View All <i class="fas fa-arrow-right text-sm"></i></a>
             </div>
 
-            <!-- category filters -->
+            <!-- Category filter bar: horizontally scrollable pills that filter the grid below -->
             <div class="flex gap-3 overflow-x-auto pb-4 mb-4 hide-scrollbar whitespace-nowrap" style="scrollbar-width: none; -ms-overflow-style: none;">
                 <button data-category="All" class="home-category-btn active-category inline-block px-5 py-2 border border-brand text-brand rounded-full transition focus:outline-none">All</button>
                 <button data-category="Processors" class="home-category-btn inline-block px-5 py-2 border border-slate-600 rounded-full text-slate-300 hover:border-brand hover:text-brand transition focus:outline-none">Processors</button>
@@ -265,12 +265,12 @@
         </div>
     </section>
 
-    <!-- Back to top button -->
+    <!-- Floating "Back to top" button: appears in the bottom-right after scrolling past the search bar -->
     <button id="back-to-top" aria-label="Go to top" class="fixed bottom-6 right-6 z-40 bg-brand hover:bg-brandDark text-white w-12 h-12 rounded-full flex items-center justify-center shadow-xl hover:shadow-2xl transition-all duration-300 ease-out opacity-0 translate-y-6 pointer-events-none hover:scale-110 active:scale-95 focus:outline-none">
         <i class="fas fa-arrow-up text-lg"></i>
     </button>
 
-    <!-- footer -->
+    <!-- Site footer -->
     <footer class="bg-slate-800 text-slate-400 py-8 border-t border-slate-700">
         <div class="container mx-auto px-4 text-center md:text-left flex flex-col md:flex-row justify-between items-center">
             <div class="mb-4 md:mb-0">
@@ -287,7 +287,7 @@
         </div>
     </footer>
 
-    <!-- scripts -->
+    <!-- Scripts: jQuery and main app script (loads products, handles search/category filters, and scroll button) -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="script.js"></script>
 </body>

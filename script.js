@@ -82,6 +82,7 @@ $(document).ready(async function () {
 
     // listing card template
     function generateProductCard(product, index = 0) {
+        // Condition badge colors tuned for dark product cards
         let condBadgeClass = "bg-slate-700 text-slate-300";
         if (product.condition === "Brand New") condBadgeClass = "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
         if (product.condition === "Like New") condBadgeClass = "bg-sky-500/15 text-sky-300 border border-sky-500/30";
@@ -95,6 +96,7 @@ $(document).ready(async function () {
             statusBadge = `<div class="absolute top-2 left-2 bg-yellow-500 text-slate-900 text-xs px-2 py-1 rounded shadow font-bold z-10 uppercase tracking-wide">Pending</div>`;
         }
 
+        // Stagger each card's slide-up entrance by 35ms when a grid updates
         const safeIndex = (typeof index === 'number' && !isNaN(index)) ? index : 0;
         const delayStyle = `style="animation-delay: ${(safeIndex % 12) * 35}ms;"`;
 
@@ -161,6 +163,24 @@ $(document).ready(async function () {
 
         let categoryTransitionTimeout = null;
 
+        // Fresh Listings grid: fade out current cards, swap in new ones, then let them slide up
+        function animateGridUpdate() {
+            const $grid = $('#recent-listings-grid');
+            if (categoryTransitionTimeout) clearTimeout(categoryTransitionTimeout);
+
+            $grid.css({
+                'transition': 'opacity 0.16s ease-out, transform 0.16s ease-out',
+                'opacity': '0',
+                'transform': 'translateY(10px)'
+            });
+
+            categoryTransitionTimeout = setTimeout(() => {
+                renderRecentListings();
+                $grid.css({ 'transition': 'none', 'opacity': '1', 'transform': 'translateY(0)' });
+            }, 160);
+        }
+
+        // Category filter bar (index.php): highlight clicked pill and animate matching listings
         $('.home-category-btn').click(function () {
             const selectedCategory = $(this).attr('data-category');
             if (selectedCategory === currentCategory) return;
@@ -169,31 +189,7 @@ $(document).ready(async function () {
             $(this).addClass('active-category border-brand text-brand').removeClass('border-slate-600 text-slate-300');
 
             currentCategory = selectedCategory;
-
-            const $grid = $('#recent-listings-grid');
-
-            if (categoryTransitionTimeout) {
-                clearTimeout(categoryTransitionTimeout);
-            }
-
-            // Step 1: Smooth fade out and slight slide down of previous items
-            $grid.css({
-                'transition': 'opacity 0.16s ease-out, transform 0.16s ease-out',
-                'opacity': '0',
-                'transform': 'translateY(10px)'
-            });
-
-            // Step 2: Render new listings and trigger staggered fade & slide-in
-            categoryTransitionTimeout = setTimeout(() => {
-                renderRecentListings();
-
-                // Reset grid container styling so child cards smoothly animate in
-                $grid.css({
-                    'transition': 'none',
-                    'opacity': '1',
-                    'transform': 'translateY(0)'
-                });
-            }, 160);
+            animateGridUpdate();
         });
 
         // custom animated location dropdown
@@ -273,35 +269,20 @@ $(document).ready(async function () {
                 $('#fresh-listings-title').text('Fresh Listings');
             }
 
-            const $grid = $('#recent-listings-grid');
-            $grid.css({
-                'transition': 'opacity 0.16s ease-out, transform 0.16s ease-out',
-                'opacity': '0',
-                'transform': 'translateY(10px)'
-            });
-
-            setTimeout(() => {
-                renderRecentListings();
-                $grid.css({
-                    'transition': 'none',
-                    'opacity': '1',
-                    'transform': 'translateY(0)'
-                });
-            }, 160);
+            // Animate Fresh Listings grid with the new search results
+            animateGridUpdate();
 
             // scroll to results
             $('html, body').animate({ scrollTop: $('#recent-listings-grid').offset().top - 120 }, 250);
         });
 
-        // Go to Top button visibility & smooth scroll
+        // Floating "Go to Top" button (bottom-right of index.php): show after scrolling past the search bar
         const $backToTopBtn = $('#back-to-top');
         const $searchForm = $('#search-form');
 
         if ($backToTopBtn.length && $searchForm.length) {
             const checkSearchVisibility = function() {
-                const searchRect = $searchForm[0].getBoundingClientRect();
-                // Visible when search bar bottom has scrolled out of view past the navbar
-                const isSearchHidden = searchRect.bottom < 60;
+                const isSearchHidden = $searchForm[0].getBoundingClientRect().bottom < 60;
 
                 if (isSearchHidden) {
                     $backToTopBtn.removeClass('opacity-0 translate-y-6 pointer-events-none')
@@ -315,6 +296,7 @@ $(document).ready(async function () {
             $(window).on('scroll resize', checkSearchVisibility);
             checkSearchVisibility();
 
+            // Scroll smoothly back to the top when clicked
             $backToTopBtn.on('click', function(e) {
                 e.preventDefault();
                 $('html, body').animate({ scrollTop: 0 }, 400);
