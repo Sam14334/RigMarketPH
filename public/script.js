@@ -60,38 +60,45 @@
     }
 
     function generateProductCard(product, index = 0) {
-        // Condition badge colors tuned for dark product cards
-        let condBadgeClass = "bg-slate-700 text-slate-300";
-        if (product.condition === "Brand New") condBadgeClass = "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
-        if (product.condition === "Like New") condBadgeClass = "bg-sky-500/15 text-sky-300 border border-sky-500/30";
+        // Condition badge colors tuned for high contrast on dark surface cards
+        let condBadgeClass = "bg-slate-800 text-slate-300 border border-slate-700";
+        if (product.condition === "Brand New") condBadgeClass = "bg-emerald-500/15 text-emerald-300 border border-emerald-500/35";
+        if (product.condition === "Like New") condBadgeClass = "bg-sky-500/15 text-sky-300 border border-sky-500/35";
+        if (product.condition === "Defective / Parts Only") condBadgeClass = "bg-amber-500/15 text-amber-300 border border-amber-500/35";
 
         let statusBadge = "";
         if (product.status === "Sold") {
-            statusBadge = `<div class="absolute inset-0 bg-slate-800/70 flex items-center justify-center z-10">
-                              <span class="bg-red-600 text-white font-black uppercase text-xl px-4 py-2 rounded-lg transform -rotate-12 shadow-lg tracking-widest border-2 border-red-700">SOLD</span>
+            statusBadge = `<div class="absolute inset-0 bg-canvas/75 flex items-center justify-center z-10">
+                              <span class="bg-red-600 text-white font-display font-bold uppercase text-sm px-3.5 py-1.5 rounded-lg tracking-widest border border-red-400/50 shadow-lg">SOLD</span>
                            </div>`;
-        } else if (product.status === "Pending") {
-            statusBadge = `<div class="absolute top-2 left-2 bg-yellow-500 text-slate-900 text-xs px-2 py-1 rounded shadow font-bold z-10 uppercase tracking-wide">Pending</div>`;
+        } else if (product.status === "Reserved" || product.status === "Pending") {
+            statusBadge = `<div class="absolute top-2.5 left-2.5 bg-amber-500 text-slate-950 text-[11px] px-2.5 py-0.5 rounded-full font-bold z-10 uppercase tracking-wide">Reserved</div>`;
         }
 
-        // Stagger each card's slide-up entrance by 35ms when a grid updates
         const safeIndex = (typeof index === 'number' && !isNaN(index)) ? index : 0;
-        const delayStyle = `style="animation-delay: ${(safeIndex % CATALOG_PAGE_SIZE) * 35}ms;"`;
+        const delayStyle = `style="animation-delay: ${(safeIndex % CATALOG_PAGE_SIZE) * 28}ms;"`;
+        const imageTag = product.image
+            ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.title)}" loading="lazy" width="400" height="192" onerror="this.style.display='none';" class="relative z-[1] w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200 ease-out">`
+            : '';
 
         return `
-            <a href="details.php?id=${escapeHtml(product.id)}" ${delayStyle} class="listing-card-animate bg-slate-800 border border-slate-700 rounded-lg overflow-hidden hover:shadow-xl hover:border-brand hover:-translate-y-1 transition-all duration-200 flex flex-col relative group cursor-pointer block">
+            <a href="details.php?id=${escapeHtml(product.id)}" ${delayStyle} class="listing-card-animate bg-surface border border-slate-800 rounded-xl overflow-hidden hover:border-brand/70 hover:-translate-y-0.5 transition-all duration-200 flex flex-col relative group cursor-pointer block">
                 ${statusBadge}
-                <div class="relative overflow-hidden">
-                    <img ${product.image ? `src="${escapeHtml(product.image)}"` : ''} alt="${escapeHtml(product.title)}" loading="lazy" width="400" height="192" onerror="this.onerror=null;this.removeAttribute('src');this.classList.add('bg-slate-700');" class="w-full h-48 object-cover bg-slate-700 group-hover:scale-105 transition-transform duration-300">
-                    <span class="absolute top-2 right-2 bg-slate-900/90 text-white text-xs px-2 py-1 rounded shadow">${escapeHtml(product.category)}</span>
+                <div class="relative h-44 bg-slate-900 overflow-hidden flex items-center justify-center">
+                    <div class="absolute inset-0 flex flex-col items-center justify-center text-slate-600 select-none" aria-hidden="true">
+                        <i class="fas fa-microchip text-2xl mb-1.5"></i>
+                        <span class="text-[11px] font-medium text-slate-500">No photo available</span>
+                    </div>
+                    ${imageTag}
+                    <span class="absolute top-2.5 right-2.5 z-[2] bg-canvas/90 text-slate-200 border border-slate-700/80 text-[11px] font-medium px-2.5 py-0.5 rounded-full">${escapeHtml(product.category)}</span>
                 </div>
                 <div class="p-4 flex-grow flex flex-col">
-                    <h3 class="font-bold text-white mb-1 truncate text-lg group-hover:text-brand transition-colors" title="${escapeHtml(product.title)}">${escapeHtml(product.title)}</h3>
-                    <p class="text-xs text-slate-400 mb-3 italic h-8 overflow-hidden line-clamp-2" title="${escapeHtml(product.specs)}">${escapeHtml(product.specs)}</p>
-                    <p class="text-white font-bold text-xl mb-4">${escapeHtml(formatPrice(product.price))}</p>
-                    <div class="flex justify-between items-center text-xs text-slate-400 mt-auto pt-3 border-t border-slate-700">
-                        <span class="${condBadgeClass} px-2 py-1 rounded font-medium">${escapeHtml(product.condition)}</span>
-                        <span><i class="fas fa-map-marker-alt text-red-500"></i> ${escapeHtml(product.location)}</span>
+                    <h3 class="font-display font-bold text-white mb-1 truncate text-base group-hover:text-brand transition-colors" title="${escapeHtml(product.title)}">${escapeHtml(product.title)}</h3>
+                    <p class="text-xs text-slate-400 mb-3 min-h-[2rem] overflow-hidden line-clamp-2 leading-relaxed" title="${escapeHtml(product.specs)}">${escapeHtml(product.specs || 'Tap to view full hardware specs')}</p>
+                    <p class="font-display text-white font-bold text-xl tabular-nums mb-3.5">${escapeHtml(formatPrice(product.price))}</p>
+                    <div class="flex justify-between items-center gap-2 text-xs text-slate-400 mt-auto pt-3 border-t border-slate-800">
+                        <span class="${condBadgeClass} px-2.5 py-0.5 rounded-full font-medium whitespace-nowrap">${escapeHtml(product.condition)}</span>
+                        <span class="truncate" title="${escapeHtml(product.location)}"><i class="fas fa-map-marker-alt text-brand mr-1" aria-hidden="true"></i>${escapeHtml(product.location)}</span>
                     </div>
                 </div>
             </a>`;
@@ -101,6 +108,7 @@
 
     async function initHome() {
         const $grid = $('#recent-listings-grid');
+        const $count = $('#fresh-listings-count');
         const [productsResult, categories] = await Promise.all([
             loadProducts().then(products => ({ products })).catch(() => ({ products: [], failed: true })),
             loadCategories().catch(() => [])
@@ -108,7 +116,7 @@
         const { products, failed } = productsResult;
 
         categoryNames(categories, products).forEach(name => {
-            $('<button type="button" class="home-category-btn inline-block px-5 py-2 border border-slate-600 rounded-full text-slate-300 hover:border-brand hover:text-brand transition focus:outline-none">')
+            $('<button type="button" class="home-category-btn inline-flex items-center px-4 py-2 border border-slate-700 rounded-full text-sm font-medium text-slate-300 bg-surface hover:border-slate-500 hover:text-white transition-colors cursor-pointer focus:outline-none">')
                 .attr('data-category', name).text(name).appendTo('#home-categories');
         });
         let currentCategory = 'All';
@@ -117,16 +125,21 @@
 
         let renderRecentListings = function () {
             if (failed) {
-                $grid.text('Listings could not be loaded. Please try again.');
+                $count.addClass('hidden');
+                $grid.html('<div class="col-span-full bg-surface border border-slate-800 rounded-xl p-10 text-center"><i class="fas fa-wifi text-2xl text-slate-500 mb-3 block" aria-hidden="true"></i><p class="font-display text-lg font-bold text-white">Listings could not be loaded</p><p class="text-sm text-slate-400 mt-1 mb-4">Check your connection and try reloading the page.</p><button type="button" onclick="window.location.reload()" class="bg-brand hover:bg-brandDark text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors">Reload Listings</button></div>');
                 return;
             }
 
-            const recent = products.filter(product => (currentCategory === 'All' || product.category === currentCategory)
-                && matchesSearch(product, searchQuery, searchLocation)).slice(0, CATALOG_PAGE_SIZE);
+            const matched = products.filter(product => (currentCategory === 'All' || product.category === currentCategory)
+                && matchesSearch(product, searchQuery, searchLocation));
+            const recent = matched.slice(0, CATALOG_PAGE_SIZE);
+
+            $count.text(`Showing ${recent.length} of ${matched.length} ${matched.length === 1 ? 'listing' : 'listings'}`).removeClass('hidden');
+
             if (recent.length > 0) {
-                $('#recent-listings-grid').html(recent.map(generateProductCard).join(''));
+                $grid.html(recent.map(generateProductCard).join(''));
             } else {
-                $('#recent-listings-grid').html('<div class="listing-card-animate text-slate-400 col-span-full text-center py-12"><i class="fas fa-search text-4xl mb-3 block text-slate-500"></i><p class="text-lg font-semibold">No listings found</p><p class="text-sm text-slate-500">Try searching with different keywords or location.</p></div>');
+                $grid.html('<div class="col-span-full bg-surface border border-dashed border-slate-700 rounded-xl text-center py-12 px-4"><i class="fas fa-search text-3xl mb-3 block text-slate-500" aria-hidden="true"></i><p class="font-display text-lg font-bold text-white">No listings match your filter</p><p class="text-sm text-slate-400 mt-1 mb-5">Try another keyword, broaden your city, or reset filters.</p><button type="button" id="reset-home-search" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer">Reset search</button></div>');
             }
         };
 
@@ -135,35 +148,62 @@
 
         let categoryTransitionTimeout = null;
 
-        // Fresh Listings grid: fade out current cards, swap in new ones, then let them slide up
         function animateGridUpdate() {
             if (categoryTransitionTimeout) clearTimeout(categoryTransitionTimeout);
 
             $grid.css({
-                'transition': 'opacity 0.16s ease-out, transform 0.16s ease-out',
-                'opacity': '0',
-                'transform': 'translateY(10px)'
+                'transition': 'opacity 0.14s ease-out',
+                'opacity': '0'
             });
 
             categoryTransitionTimeout = setTimeout(() => {
                 renderRecentListings();
-                $grid.css({ 'transition': 'none', 'opacity': '1', 'transform': 'translateY(0)' });
-            }, 160);
+                $grid.css({ 'transition': 'none', 'opacity': '1' });
+            }, 140);
         }
 
-        // Category filter bar (index.php): highlight clicked pill and animate matching listings
-        $('.home-category-btn').click(function () {
+        function setActiveCategoryPill(category) {
+            currentCategory = category;
+            $('.home-category-btn')
+                .removeClass('active-category border-brand text-white')
+                .addClass('border-slate-700 text-slate-300 bg-surface');
+            $(`.home-category-btn[data-category="${CSS.escape(category)}"]`)
+                .addClass('active-category border-brand text-white')
+                .removeClass('border-slate-700 text-slate-300 bg-surface');
+        }
+
+        // Category filter bar
+        $('#home-categories').on('click', '.home-category-btn', function () {
             const selectedCategory = $(this).attr('data-category');
             if (selectedCategory === currentCategory) return;
 
-            $('.home-category-btn').removeClass('active-category border-brand text-brand').addClass('border-slate-600 text-slate-300');
-            $(this).addClass('active-category border-brand text-brand').removeClass('border-slate-600 text-slate-300');
-
-            currentCategory = selectedCategory;
+            setActiveCategoryPill(selectedCategory);
             animateGridUpdate();
         });
 
-        // custom animated location dropdown
+        // Quick popular search chips
+        $('.quick-search-chip').on('click', function () {
+            const term = $(this).attr('data-term') || '';
+            $('#home-search-input').val(term);
+            $('#search-form').trigger('submit');
+        });
+
+        // Reset search button inside empty state
+        $grid.on('click', '#reset-home-search', function () {
+            $('#home-search-input').val('');
+            $('#home-location-select').val('');
+            $('#custom-location-selected-text').text('All Locations');
+            $('.custom-location-option').removeClass('bg-slate-800/80 text-white font-medium').addClass('text-slate-300');
+            $('.custom-location-option .check-icon').addClass('hidden');
+            $('.custom-location-option[data-value=""]').addClass('bg-slate-800/80 text-white font-medium').removeClass('text-slate-300').find('.check-icon').removeClass('hidden');
+            searchQuery = '';
+            searchLocation = '';
+            setActiveCategoryPill('All');
+            $('#fresh-listings-title').text('Fresh Listings');
+            animateGridUpdate();
+        });
+
+        // Custom animated location dropdown
         const $customLocBtn = $('#custom-location-btn');
         const $customLocMenu = $('#custom-location-menu');
         const $customLocArrow = $('#custom-location-arrow');
@@ -171,15 +211,17 @@
         const $nativeLocSelect = $('#home-location-select');
 
         function openLocationDropdown() {
-            $customLocMenu.removeClass('opacity-0 invisible -translate-y-2 pointer-events-none')
+            $customLocMenu.removeClass('opacity-0 invisible -translate-y-1.5 pointer-events-none')
                 .addClass('opacity-100 visible translate-y-0 pointer-events-auto');
             $customLocArrow.addClass('rotate-180 text-brand').removeClass('text-slate-400');
+            $customLocBtn.attr('aria-expanded', 'true');
         }
 
         function closeLocationDropdown() {
-            $customLocMenu.addClass('opacity-0 invisible -translate-y-2 pointer-events-none')
+            $customLocMenu.addClass('opacity-0 invisible -translate-y-1.5 pointer-events-none')
                 .removeClass('opacity-100 visible translate-y-0 pointer-events-auto');
             $customLocArrow.removeClass('rotate-180 text-brand').addClass('text-slate-400');
+            $customLocBtn.attr('aria-expanded', 'false');
         }
 
         $customLocBtn.on('click', function (e) {
@@ -199,10 +241,10 @@
             $customLocLabel.text(text);
             $nativeLocSelect.val(val).trigger('change');
 
-            $('.custom-location-option').removeClass('bg-slate-700/50 text-white font-medium').addClass('text-slate-300');
+            $('.custom-location-option').removeClass('bg-slate-800/80 text-white font-medium').addClass('text-slate-300');
             $('.custom-location-option .check-icon').addClass('hidden');
 
-            $(this).addClass('bg-slate-700/50 text-white font-medium').removeClass('text-slate-300');
+            $(this).addClass('bg-slate-800/80 text-white font-medium').removeClass('text-slate-300');
             $(this).find('.check-icon').removeClass('hidden');
 
             closeLocationDropdown();
@@ -225,52 +267,45 @@
             searchQuery = ($('#home-search-input').val() || '').trim().toLowerCase();
             searchLocation = ($('#home-location-select').val() || '').trim().toLowerCase();
 
-            // reset category to all
-            currentCategory = 'All';
-            $('.home-category-btn').removeClass('active-category border-brand text-brand').addClass('border-slate-600 text-slate-300');
-            $('.home-category-btn[data-category="All"]').addClass('active-category border-brand text-brand').removeClass('border-slate-600 text-slate-300');
+            setActiveCategoryPill('All');
 
-            // update title
             if (searchQuery || searchLocation) {
                 let tags = [];
                 if (searchQuery) tags.push(`"${$('#home-search-input').val().trim()}"`);
-                if (searchLocation) tags.push(`Location: ${$('#home-location-select option:selected').text()}`);
-                $('#fresh-listings-title').text(`Search Results for ${tags.join(', ')}`);
+                if (searchLocation) tags.push($('#home-location-select option:selected').text());
+                $('#fresh-listings-title').text(`Results for ${tags.join(' in ')}`);
             } else {
                 $('#fresh-listings-title').text('Fresh Listings');
             }
 
-            // Animate Fresh Listings grid with the new search results
             animateGridUpdate();
 
-            // scroll to results
-            $('html, body').animate({ scrollTop: $('#recent-listings-grid').offset().top - 120 }, 250);
+            $('html, body').animate({ scrollTop: $('#recent-listings-grid').offset().top - 120 }, 220);
         });
 
-        // Floating "Go to Top" button (bottom-right of index.php): show after scrolling past the search bar
+        // Floating Back to Top button
         const $backToTopBtn = $('#back-to-top');
         const $searchForm = $('#search-form');
 
         if ($backToTopBtn.length && $searchForm.length) {
-            const checkSearchVisibility = function() {
+            const checkSearchVisibility = function () {
                 const isSearchHidden = $searchForm[0].getBoundingClientRect().bottom < 60;
 
                 if (isSearchHidden) {
-                    $backToTopBtn.removeClass('opacity-0 translate-y-6 pointer-events-none')
-                                 .addClass('opacity-100 translate-y-0 pointer-events-auto');
+                    $backToTopBtn.removeClass('opacity-0 translate-y-4 pointer-events-none')
+                        .addClass('opacity-100 translate-y-0 pointer-events-auto');
                 } else {
-                    $backToTopBtn.addClass('opacity-0 translate-y-6 pointer-events-none')
-                                 .removeClass('opacity-100 translate-y-0 pointer-events-auto');
+                    $backToTopBtn.addClass('opacity-0 translate-y-4 pointer-events-none')
+                        .removeClass('opacity-100 translate-y-0 pointer-events-auto');
                 }
             };
 
             $(window).on('scroll resize', checkSearchVisibility);
             checkSearchVisibility();
 
-            // Scroll smoothly back to the top when clicked
-            $backToTopBtn.on('click', function(e) {
+            $backToTopBtn.on('click', function (e) {
                 e.preventDefault();
-                $('html, body').animate({ scrollTop: 0 }, 400);
+                $('html, body').animate({ scrollTop: 0 }, 320);
             });
         }
     }
@@ -467,11 +502,18 @@
         $('#detail-seller').text(product.seller_name || product.sellerName || 'Anonymous User');
         $('#detail-location span').text(product.location);
 
-        const status = product.status || 'Available';
-        const statusClasses = { Available: 'bg-green-500', Pending: 'bg-yellow-500', Sold: 'bg-red-600' };
-        $('#detail-status').text(status).addClass(statusClasses[status] || 'bg-slate-800 text-white');
+        const rawStatus = product.status || 'Available';
+        const status = rawStatus === 'Pending' ? 'Reserved' : rawStatus;
+        const statusClasses = {
+            Available: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+            Reserved: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+            Sold: 'bg-red-500/20 text-red-300 border border-red-500/40'
+        };
+        $('#detail-status').text(status).addClass(statusClasses[status] || 'bg-slate-700 text-white border border-slate-600');
         renderGallery(product);
         $('#details-container').removeClass('hidden');
+        $('#offers-section').removeClass('hidden');
+        $(document).trigger('rigmarket:productLoaded', [product]);
 
         $('#chat-seller-btn').on('click', async () => {
             if (!await getSession()) {
@@ -612,43 +654,151 @@
 
     // Chat page
 
-    function renderChat(user, product, id) {
-        const seller = product.seller_name || product.sellerName || 'Seller';
-        const initial = seller.charAt(0).toUpperCase();
-        $('#chat-empty').addClass('hidden');
-        $('#chat-main').removeClass('hidden');
-        $('#chat-seller-name').text(seller);
-        $('#chat-seller-initial').text(initial);
-        $('#chat-product-title').text(product.title);
-        $('#chat-product-price').text(formatPrice(product.price));
-        if (product.image) $('#chat-product-img').attr('src', product.image);
-        $('#chat-product-link').attr('href', 'details.php?id=' + id);
+    function showMobileChatView(showConversation) {
+        if (window.innerWidth >= 768) return;
+        if (showConversation) {
+            $('#chat-sidebar').addClass('hidden');
+            $('#chat-main').removeClass('hidden').addClass('flex');
+        } else {
+            $('#chat-sidebar').removeClass('hidden');
+            $('#chat-main').addClass('hidden').removeClass('flex');
+        }
+    }
 
-        const messages = $('#chat-messages');
-        messages.append($('<div class="flex justify-start">').append(
-            $('<p class="text-sm bg-slate-800 border border-slate-700 text-white rounded-2xl rounded-tl-none px-4 py-2 max-w-[75%] shadow-sm">')
-                .text('Hi ' + user.name.split(' ')[0] + ', regarding the ' + product.title + ', are you interested?')
-        ));
-        $('#chat-list').append($('<div class="p-3 bg-slate-700/80 border-l-4 border-brand flex items-center space-x-3 mb-1 rounded-r">').append(
-            $('<div class="w-10 h-10 bg-brand text-white rounded-full flex items-center justify-center font-bold flex-shrink-0">').text(initial),
-            $('<div class="flex-grow overflow-hidden">').append(
-                $('<h4 class="font-bold text-sm text-white truncate">').text(seller),
-                $('<p class="text-xs text-slate-300 truncate">').text(product.title)
+    function appendMessageBubble(messagesEl, text, isOutgoing, timeLabel) {
+        const align = isOutgoing ? 'justify-end' : 'justify-start';
+        const bubbleClass = isOutgoing
+            ? 'bg-brand text-white rounded-2xl rounded-tr-sm'
+            : 'bg-slate-800 border border-slate-700 text-slate-100 rounded-2xl rounded-tl-sm';
+        const timeAlign = isOutgoing ? 'text-right' : 'text-left';
+
+        const $wrapper = $(`<div class="flex ${align}">`).append(
+            $('<div class="max-w-[82%] sm:max-w-[75%]">').append(
+                $(`<p class="text-sm ${bubbleClass} px-4 py-2.5 shadow-sm leading-relaxed">`).text(text),
+                $(`<span class="block text-[10px] text-slate-500 mt-1 px-1 ${timeAlign}">`).text(timeLabel)
             )
-        ));
+        );
+        messagesEl.append($wrapper);
+        messagesEl[0].scrollTop = messagesEl[0].scrollHeight;
+    }
 
-        $('#chat-form').on('submit', event => {
+    function renderChat(user, product, id) {
+        const firstName = user.name.split(' ')[0];
+        const seller = product.seller_name || product.sellerName || 'Seller';
+        const nowLabel = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+        // Active listing conversation + sample threads for polished sidebar preview
+        const conversations = [
+            {
+                id: 'product-' + id,
+                productId: id,
+                seller,
+                title: product.title,
+                price: product.price,
+                image: product.image || '',
+                lastMessage: `Hi ${firstName}, regarding the ${product.title}, are you interested?`,
+                time: nowLabel,
+                messages: [
+                    { outgoing: false, text: `Hi ${firstName}, regarding the ${product.title}, are you interested?`, time: nowLabel }
+                ]
+            }
+        ];
+
+        let activeConvId = conversations[0].id;
+        let searchFilter = '';
+
+        function selectConversation(convId, openOnMobile = true) {
+            const conv = conversations.find(c => c.id === convId);
+            if (!conv) return;
+            activeConvId = conv.id;
+
+            const initial = conv.seller.charAt(0).toUpperCase();
+            $('#chat-empty').addClass('hidden').removeClass('md:flex');
+            $('#chat-main').removeClass('hidden').addClass('flex');
+            $('#chat-seller-name').text(conv.seller);
+            $('#chat-seller-initial').text(initial);
+            $('#chat-product-title').text(conv.title);
+            $('#chat-product-price').text(formatPrice(conv.price));
+            if (conv.image) {
+                $('#chat-product-img').attr('src', conv.image).removeClass('hidden');
+            } else {
+                $('#chat-product-img').removeAttr('src');
+            }
+            $('#chat-product-link').attr('href', 'details.php?id=' + conv.productId);
+
+            const $messages = $('#chat-messages');
+            $messages.html('<div class="flex justify-center mb-2"><span class="text-[11px] bg-slate-800 text-slate-400 border border-slate-700 px-3 py-1 rounded-full">Today</span></div>');
+            conv.messages.forEach(msg => appendMessageBubble($messages, msg.text, msg.outgoing, msg.time));
+
+            renderConversationList();
+            if (openOnMobile) showMobileChatView(true);
+        }
+
+        function renderConversationList() {
+            const $list = $('#chat-list').empty();
+            const filtered = conversations.filter(c =>
+                !searchFilter
+                || c.seller.toLowerCase().includes(searchFilter)
+                || c.title.toLowerCase().includes(searchFilter)
+                || c.lastMessage.toLowerCase().includes(searchFilter)
+            );
+            $('#chat-count-badge').text(conversations.length);
+
+            if (filtered.length === 0) {
+                $list.append($('<p class="text-sm text-slate-400 p-4 text-center">').text('No matching conversations.'));
+                return;
+            }
+
+            filtered.forEach(conv => {
+                const isActive = conv.id === activeConvId;
+                const initial = conv.seller.charAt(0).toUpperCase();
+                const $card = $(`<button type="button" class="w-full text-left p-3 rounded-lg transition flex items-start gap-3 border ${isActive ? 'bg-slate-700/80 border-brand/60 border-l-4 border-l-brand' : 'bg-slate-900/40 border-transparent hover:bg-slate-700/40'}">`);
+
+                const $avatar = $('<div class="w-10 h-10 bg-brand text-white rounded-full flex items-center justify-center font-bold text-sm flex-shrink-0">').text(initial);
+                const $meta = $('<div class="flex-grow min-w-0">').append(
+                    $('<div class="flex items-center justify-between gap-2">').append(
+                        $('<h4 class="font-bold text-sm text-white truncate">').text(conv.seller),
+                        $('<span class="text-[11px] text-slate-400 flex-shrink-0">').text(conv.time)
+                    ),
+                    $('<div class="flex items-center gap-1.5 mt-1">').append(
+                        conv.image ? $('<img class="w-5 h-5 rounded object-cover flex-shrink-0 bg-slate-700">').attr({ src: conv.image, alt: conv.title }) : null,
+                        $('<span class="text-xs text-brand font-medium truncate">').text(conv.title)
+                    ),
+                    $('<p class="text-xs text-slate-400 truncate mt-1">').text(conv.lastMessage)
+                );
+
+                $card.append($avatar, $meta).on('click', () => selectConversation(conv.id, true));
+                $list.append($card);
+            });
+        }
+
+        $('#chat-search-input').off('input').on('input', function () {
+            searchFilter = ($(this).val() || '').trim().toLowerCase();
+            renderConversationList();
+        });
+
+        $('#chat-mobile-back').off('click').on('click', () => showMobileChatView(false));
+
+        $('#chat-form').off('submit').on('submit', event => {
             event.preventDefault();
-            const input = $('#chat-input');
-            const message = input.val().trim();
+            const $input = $('#chat-input');
+            const message = $input.val().trim();
             if (!message) return;
 
-            messages.append($('<div class="flex justify-end mt-4">').append(
-                $('<p class="text-sm bg-brand text-white rounded-2xl rounded-tr-none px-4 py-2 max-w-[75%] shadow-sm">').text(message)
-            ));
-            input.val('');
-            messages[0].scrollTop = messages[0].scrollHeight;
+            const time = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            const conv = conversations.find(c => c.id === activeConvId);
+            if (conv) {
+                conv.messages.push({ outgoing: true, text: message, time });
+                conv.lastMessage = 'You: ' + message;
+                conv.time = time;
+            }
+
+            appendMessageBubble($('#chat-messages'), message, true, time);
+            renderConversationList();
+            $input.val('');
         });
+
+        selectConversation(activeConvId, true);
     }
 
     async function initChat() {
@@ -663,6 +813,7 @@
         if (product) {
             renderChat(user, product, id);
         } else {
+            $('#chat-count-badge').text('0');
             $('#chat-list').append($('<p class="text-sm text-slate-400 p-4 text-center">').text('No active conversations.'));
         }
     }
@@ -672,16 +823,16 @@
     function updateNavigation(user) {
         if (!user) return;
 
-        const desktop = $('<div class="flex items-center space-x-4">').append(
-            $('<a href="listing.php" class="bg-brand text-white px-4 py-2 rounded font-semibold hover:bg-brandDark transition"><i class="fas fa-plus-circle mr-1"></i> Make a Listing</a>'),
-            $('<span class="text-slate-300 font-semibold"><i class="fas fa-user-circle text-brand mr-1"></i></span>')
+        const desktop = $('<div class="flex items-center gap-3 ml-3">').append(
+            $('<a href="listing.php" class="bg-brand text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-brandDark transition-colors inline-flex items-center gap-1.5"><i class="fas fa-plus-circle text-xs" aria-hidden="true"></i><span>Make a Listing</span></a>'),
+            $('<span class="text-slate-200 text-sm font-semibold inline-flex items-center gap-1.5"><i class="fas fa-user-circle text-brand" aria-hidden="true"></i></span>')
                 .append(document.createTextNode(user.name)),
-            logoutForm('text-slate-400 hover:text-red-600 px-3 py-2 font-medium transition')
+            logoutForm('text-slate-400 hover:text-red-400 px-2.5 py-1.5 text-sm font-medium transition-colors')
         );
         $('#desktop-menu a[href="login.php"]').replaceWith(desktop);
         $('#mobile-menu a[href="login.php"]').replaceWith(
-            $('<a href="listing.php" class="block py-1 text-blue-400 font-semibold"><i class="fas fa-plus-circle mr-1"></i> Make a Listing</a>'),
-            logoutForm('block py-1 text-red-600 w-full text-left font-semibold')
+            $('<a href="listing.php" class="block text-center bg-brand hover:bg-brandDark text-white px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors mb-2"><i class="fas fa-plus-circle mr-1.5 text-xs" aria-hidden="true"></i>Make a Listing</a>'),
+            logoutForm('block text-center py-2 text-red-400 hover:text-red-300 w-full text-sm font-semibold transition-colors')
         );
     }
 
@@ -716,7 +867,12 @@
             setTimeout(() => notice.slideUp(), 3000);
         }
 
-        $('#mobile-menu-btn').on('click', () => $('#mobile-menu').slideToggle('fast'));
+        $('#mobile-menu-btn').on('click', function () {
+            const $btn = $(this);
+            $('#mobile-menu').slideToggle('fast', function () {
+                $btn.attr('aria-expanded', $(this).is(':visible') ? 'true' : 'false');
+            });
+        });
         $('#filter-toggle-btn').on('click', () => $('#sidebar-filters').slideToggle('fast'));
         initAuthTabs();
         getSession().then(updateNavigation);
