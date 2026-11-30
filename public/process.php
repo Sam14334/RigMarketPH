@@ -57,10 +57,15 @@ function submit_register(): never
     $name = input_text($_POST, 'name');
     $email = strtolower(input_text($_POST, 'email'));
     $password = $_POST['password'] ?? '';
+    $confirmPassword = $_POST['confirm_password'] ?? '';
     $registrationPage = 'login.php?register=1';
 
-    if ($name === '' || $email === '' || !is_string($password) || $password === '') {
+    if ($name === '' || $email === '' || !is_string($password) || $password === '' || !is_string($confirmPassword) || $confirmPassword === '') {
         render_result('Registration Failed', 'error', 'All fields are required.', 'Back to Register', $registrationPage);
+    }
+    if (!hash_equals($password, $confirmPassword)) {
+        $_SESSION['signup_form_error'] = 'Passwords do not match.';
+        redirect($registrationPage);
     }
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) {
         render_result('Registration Failed', 'error', 'Please provide a valid email address of at most 100 characters.', 'Back to Register', $registrationPage);

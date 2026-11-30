@@ -19,8 +19,11 @@ $pageTitle = 'Listing Details';
 
         <!-- product details card -->
         <div id="details-container" class="bg-slate-800 rounded-xl shadow-md border border-slate-700 overflow-hidden flex flex-col md:flex-row hidden">
-            <div class="md:w-1/2 bg-slate-900 flex items-center justify-center border-r border-slate-700">
-                <img id="detail-image" alt="Product Image" class="w-full h-full object-cover max-h-[500px]">
+            <div id="detail-media-column" class="md:w-1/2 bg-slate-900 flex flex-col border-r border-slate-700">
+                <div id="detail-media-stage" class="flex-grow flex items-center justify-center bg-slate-950/60 min-h-[300px]">
+                    <img id="detail-image" alt="Product Image" class="w-full h-full object-cover max-h-[500px]">
+                    <video id="detail-video" controls playsinline preload="metadata" class="hidden w-full max-h-[500px] bg-black"></video>
+                </div>
             </div>
             
             <div class="md:w-1/2 p-6 md:p-10 flex flex-col">

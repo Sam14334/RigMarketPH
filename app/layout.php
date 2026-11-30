@@ -82,6 +82,9 @@ function site_footer(): void
 function site_scripts(): void
 {
 ?>
+<?php if (defined('PH_CITIES')): ?>
+    <script id="ph-cities-data" type="application/json"><?= json_encode(PH_CITIES, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script>
+<?php endif; ?>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="script.js"></script>
 <?php

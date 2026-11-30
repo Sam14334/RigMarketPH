@@ -75,8 +75,13 @@ $inactiveTab = 'text-slate-400 hover:text-brand bg-slate-900';
                             <input id="login-email" type="email" name="email" required placeholder="you@example.com" autocomplete="email" class="w-full border border-slate-600 bg-slate-700 text-white rounded p-2 focus:outline-none focus:border-brand placeholder-slate-400">
                         </div>
                         <div>
-                            <label class="block text-sm font-bold text-slate-300 mb-1">Password</label>
-                            <input id="login-password" type="password" name="password" required autocomplete="current-password" class="w-full border border-slate-600 bg-slate-700 text-white rounded p-2 focus:outline-none focus:border-brand placeholder-slate-400">
+                            <label for="login-password" class="block text-sm font-bold text-slate-300 mb-1">Password</label>
+                            <div class="relative">
+                                <input id="login-password" type="password" name="password" required autocomplete="current-password" class="w-full border border-slate-600 bg-slate-700 text-white rounded p-2 pr-10 focus:outline-none focus:border-brand placeholder-slate-400">
+                                <button type="button" data-toggle-password="#login-password" aria-label="Show password" aria-pressed="false" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 focus:outline-none">
+                                    <i class="fas fa-eye text-sm"></i>
+                                </button>
+                            </div>
                         </div>
                         <div class="flex justify-between items-center text-sm">
                             <label class="flex items-center text-slate-400"><input type="checkbox" class="mr-2 rounded text-brand border-slate-600 bg-slate-700"> Remember me</label>
@@ -107,8 +112,23 @@ $inactiveTab = 'text-slate-400 hover:text-brand bg-slate-900';
                             <input id="reg-email" type="email" name="email" maxlength="100" required placeholder="you@example.com" class="w-full border border-slate-600 bg-slate-700 text-white rounded p-2 focus:outline-none focus:border-brand placeholder-slate-400">
                         </div>
                         <div>
-                            <label class="block text-sm font-bold text-slate-300 mb-1">Password</label>
-                            <input id="reg-password" type="password" name="password" required placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;" class="w-full border border-slate-600 bg-slate-700 text-white rounded p-2 focus:outline-none focus:border-brand placeholder-slate-400">
+                            <label for="reg-password" class="block text-sm font-bold text-slate-300 mb-1">Password</label>
+                            <div class="relative">
+                                <input id="reg-password" type="password" name="password" required autocomplete="new-password" placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;" class="w-full border border-slate-600 bg-slate-700 text-white rounded p-2 pr-10 focus:outline-none focus:border-brand placeholder-slate-400">
+                                <button type="button" data-toggle-password="#reg-password" aria-label="Show password" aria-pressed="false" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 focus:outline-none">
+                                    <i class="fas fa-eye text-sm"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="reg-confirm-password" class="block text-sm font-bold text-slate-300 mb-1">Confirm Password</label>
+                            <div class="relative">
+                                <input id="reg-confirm-password" type="password" name="confirm_password" required autocomplete="new-password" placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;" class="w-full border border-slate-600 bg-slate-700 text-white rounded p-2 pr-10 focus:outline-none focus:border-brand placeholder-slate-400">
+                                <button type="button" data-toggle-password="#reg-confirm-password" aria-label="Show password" aria-pressed="false" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 focus:outline-none">
+                                    <i class="fas fa-eye text-sm"></i>
+                                </button>
+                            </div>
+                            <p id="reg-password-feedback" class="hidden text-xs mt-1" aria-live="polite"></p>
                         </div>
                         <button type="submit" class="w-full bg-brand text-white font-bold py-3 mt-2 rounded hover:bg-brandDark transition shadow-md">
                             Sign Up
