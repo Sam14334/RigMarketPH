@@ -1,7 +1,10 @@
 <?php
 require_once dirname(__DIR__) . '/app/layout.php';
 
-session_start();
+session_start(['use_strict_mode' => true]);
+header('Cache-Control: private, no-store');
+$_SESSION['login_csrf'] ??= bin2hex(random_bytes(32));
+$loginToken = $_SESSION['login_csrf'];
 $_SESSION['registration_csrf'] ??= bin2hex(random_bytes(32));
 $registrationToken = $_SESSION['registration_csrf'];
 $verifyPage = ($_GET['verify'] ?? '') === '1';
@@ -66,6 +69,7 @@ $inactiveTab = 'text-slate-400 hover:text-brand bg-slate-900';
                     <!-- login form -->
                     <form id="login-form" action="process.php" method="post" class="space-y-5 <?= $showRegister ? 'hidden' : 'block' ?>">
                         <input type="hidden" name="action" value="login">
+                        <input type="hidden" name="login_csrf" value="<?= escape($loginToken) ?>">
                         <div class="text-center mb-6">
                             <h2 class="text-2xl font-bold text-white">Welcome Back</h2>
                             <p class="text-sm text-slate-400">Sign in to buy and sell parts.</p>

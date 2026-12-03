@@ -1,14 +1,26 @@
 <?php
 require_once dirname(__DIR__) . '/app/layout.php';
-$pageTitle = 'Make a Listing';
 require_once dirname(__DIR__) . '/app/data.php';
+require_once dirname(__DIR__) . '/app/forms.php';
+require_once dirname(__DIR__) . '/app/listings.php';
+
+$editing = array_key_exists('edit', $_GET);
+$pageTitle = $editing ? 'Edit Listing' : 'Make a Listing';
+if ($editing) {
+    $listingToken = listing_management_token();
+    $listingId = listing_integer($_GET['edit']);
+    if ($listingId === null) {
+        http_response_code(400);
+        render_result('Invalid Listing', 'error', 'Choose a listing to edit.', 'My Listings', 'my_listings.php');
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <?php page_head($pageTitle); ?>
 </head>
-<body data-page="listing" class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
+<body data-page="<?= $editing ? 'edit-listing' : 'listing' ?>"<?php if ($editing): ?> data-listing-id="<?= $listingId ?>" data-listing-csrf="<?= escape($listingToken) ?>"<?php endif; ?> class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
 
     <!-- navbar -->
     <?php site_navigation($activePage ?? ''); ?>
@@ -17,10 +29,22 @@ require_once dirname(__DIR__) . '/app/data.php';
         <div class="max-w-2xl mx-auto">
             <!-- listing form -->
             <div class="bg-slate-800 rounded-lg shadow-sm border border-slate-700 p-6 md:p-8">
-                <h2 class="text-2xl font-bold text-white mb-2 border-b pb-4"><i class="fas fa-tag text-brand mr-2"></i>Post a Listing</h2>
-                <p class="text-sm text-slate-400 mb-6">Fill out the details below to list your item on the marketplace.</p>
+                <h2 class="text-2xl font-bold text-white mb-2 border-b pb-4"><i class="fas fa-tag text-brand mr-2"></i><?= $editing ? 'Edit Listing' : 'Post a Listing' ?></h2>
+                <?php if ($editing): ?>
+                    <div class="flex flex-wrap gap-4 text-sm mb-5">
+                        <a href="my_listings.php" class="text-brand hover:underline">My Listings</a>
+                        <a href="details.php?id=<?= $listingId ?>" class="text-slate-300 hover:underline">View Listing</a>
+                    </div>
+                    <p id="listing-edit-status" role="status" class="text-slate-300 mb-3">Loading listing…</p>
+                    <p id="listing-edit-error" role="alert" class="hidden text-red-300 mb-3"></p>
+                <?php else: ?>
+                    <p class="text-sm text-slate-400 mb-6">Fill out the details below to list your item on the marketplace.</p>
+                <?php endif; ?>
 
                 <form id="listing-form" class="space-y-5">
+                    <?php if ($editing): ?>
+                    <fieldset id="listing-edit-fields" class="space-y-5" disabled>
+                    <?php endif; ?>
                     <div>
                         <label class="block text-sm font-bold text-slate-300 mb-1">Item Title</label>
                         <input type="text" required id="post-title" name="title" placeholder="e.g. Ryzen 5 5600X Complete Box" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand">
@@ -35,7 +59,7 @@ require_once dirname(__DIR__) . '/app/data.php';
                         </div>
                         <div>
                             <label class="block text-sm font-bold text-slate-300 mb-1">Price (&#8369;)</label>
-                            <input type="number" required id="post-price" name="price" placeholder="e.g. 7500" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand">
+                            <input type="number" required id="post-price" name="price"<?= $editing ? ' min="0.01" step="0.01"' : '' ?> placeholder="e.g. 7500" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand">
                         </div>
                     </div>
 
@@ -65,10 +89,16 @@ require_once dirname(__DIR__) . '/app/data.php';
                     </div>
 
                     <div>
-                        <label class="block text-sm font-bold text-slate-300 mb-1">Description / Specs</label>
-                        <textarea id="post-specs" name="specs" required rows="4" placeholder="Enter specifications (e.g. 16GB RAM, RTX 3060)..." class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand"></textarea>
+                        <label for="post-specs" class="block text-sm font-bold text-slate-300 mb-1"><?= $editing ? 'Specs' : 'Description / Specs' ?></label>
+                        <textarea id="post-specs" name="specs"<?= $editing ? '' : ' required' ?> rows="4" placeholder="Enter specifications (e.g. 16GB RAM, RTX 3060)..." class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand"></textarea>
                     </div>
 
+                    <?php if ($editing): ?>
+                    <div>
+                        <label for="post-description" class="block text-sm font-bold text-slate-300 mb-1">Description</label>
+                        <textarea id="post-description" name="description" rows="4" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand"></textarea>
+                    </div>
+                    <?php else: ?>
                     <div>
                         <div class="flex items-center justify-between mb-1">
                             <label for="post-media" class="block text-sm font-bold text-slate-300">Photos &amp; Video <span class="text-brand">*</span></label>
@@ -94,10 +124,14 @@ require_once dirname(__DIR__) . '/app/data.php';
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
 
                     <button type="submit" disabled class="w-full bg-brand text-white font-bold py-3 rounded hover:bg-brandDark transition shadow-md">
-                        Post Listing
+                        <?= $editing ? 'Save Changes' : 'Post Listing' ?>
                     </button>
+                    <?php if ($editing): ?>
+                    </fieldset>
+                    <?php endif; ?>
                 </form>
             </div>
         </div>
