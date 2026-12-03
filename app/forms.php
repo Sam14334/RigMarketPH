@@ -44,21 +44,28 @@ function current_user(): ?array
     return $user;
 }
 
-function listing_management_token(): string
+function authenticated_page_token(string $sessionKey): string
 {
+    $started = session_status() === PHP_SESSION_ACTIVE || session_start(['use_strict_mode' => true]);
     header('Cache-Control: private, no-store');
-    session_start(['use_strict_mode' => true]);
-    if (current_user() === null) {
-        session_write_close();
+    if (!$started || current_user() === null) {
+        if ($started) {
+            session_write_close();
+        }
         header('Location: login.php', true, 302);
         exit;
     }
 
-    $_SESSION['listing_csrf'] ??= bin2hex(random_bytes(32));
-    $token = $_SESSION['listing_csrf'];
+    $_SESSION[$sessionKey] ??= bin2hex(random_bytes(32));
+    $token = $_SESSION[$sessionKey];
     session_write_close();
 
     return $token;
+}
+
+function listing_management_token(): string
+{
+    return authenticated_page_token('listing_csrf');
 }
 
 function is_admin(?array $user): bool

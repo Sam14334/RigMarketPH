@@ -5,6 +5,7 @@ require_once dirname(__DIR__) . '/app/db.php';
 require_once dirname(__DIR__) . '/app/data.php';
 require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/listings.php';
+require_once dirname(__DIR__) . '/app/chat.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -34,6 +35,10 @@ try {
         'update_listing' => update_listing_action(),
         'set_listing_status' => set_listing_status_action(),
         'delete_listing' => delete_listing_action(),
+        'chat_listing_context' => chat_listing_context_action(),
+        'chat_inbox' => chat_inbox_action(),
+        'chat_thread' => chat_thread_action(),
+        'chat_send' => chat_send_action(),
         'support_data' => support_data_action(),
         'contact' => contact_action(),
         default => api_error('Action not found.', 404),

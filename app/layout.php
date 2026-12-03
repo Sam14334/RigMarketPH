@@ -12,21 +12,9 @@ function page_head(string $pageTitle): void
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RigMarket PH - <?= escape($pageTitle) ?></title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        brand: '#D2232A',
-                        brandDark: '#A81C21',
-                        brandLight: '#FCECEC'
-                    }
-                }
-            }
-        };
-    </script>
+    <link rel="stylesheet" href="assets/site.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
+          integrity="sha512-9usAa10IRO0HhonpyAIVpjrylPvoDwiPUiKdWk5t3PyolY1cOd4DSE0Ga+ri4AuTroPR5aQvXU9xC6qOPnzFeg==" crossorigin="anonymous">
 <?php
 }
 
@@ -85,7 +73,7 @@ function site_scripts(): void
 <?php if (defined('PH_CITIES')): ?>
     <script id="ph-cities-data" type="application/json"><?= json_encode(PH_CITIES, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script>
 <?php endif; ?>
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="assets/jquery-3.7.1.min.js"></script>
     <script src="script.js"></script>
 <?php
 }
