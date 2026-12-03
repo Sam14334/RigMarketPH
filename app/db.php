@@ -56,8 +56,13 @@ final class SupabaseNotConfigured extends RuntimeException
 function supabase_request(string $resource, array $query = [], string $method = 'GET', ?array $body = null): ?array
 {
     $baseUrl = env('SUPABASE_URL');
-    $privateResources = ['users', 'pending_registrations', 'rpc/issue_registration_code', 'rpc/verify_registration_code'];
-    $isPrivate = in_array($resource, $privateResources, true);
+    $method = strtoupper($method);
+    $privateResources = [
+        'users', 'roles', 'pending_registrations', 'inquiries', 'messages',
+        'rpc/issue_registration_code', 'rpc/verify_registration_code',
+    ];
+    $isPrivate = in_array($resource, $privateResources, true)
+        || !in_array($method, ['GET', 'HEAD', 'OPTIONS'], true);
     $keySetting = $isPrivate ? 'SUPABASE_SECRET_KEY' : 'SUPABASE_KEY';
     $key = env($keySetting);
     if ($baseUrl === null || $key === null) {

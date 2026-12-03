@@ -3,12 +3,27 @@
 -- Stack: PostgreSQL 15+, PostgREST, Supabase Storage
 -- ==============================================================================
 
+BEGIN;
+
+-- USER ROLES
+CREATE TABLE IF NOT EXISTS public.roles (
+    id INT PRIMARY KEY,
+    name VARCHAR(20) NOT NULL UNIQUE
+);
+
+INSERT INTO public.roles (id, name) VALUES
+(1, 'user'),
+(2, 'admin')
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;
+
 -- 1. USERS TABLE
+-- Existing databases can upgrade roles with supabase_roles_migration.sql.
 CREATE TABLE IF NOT EXISTS public.users (
     id SERIAL PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     email VARCHAR(150) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,
+    role_id INT NOT NULL DEFAULT 1 REFERENCES public.roles(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -92,9 +107,12 @@ CREATE TABLE IF NOT EXISTS public.messages (
 
 -- ==============================================================================
 -- ROW LEVEL SECURITY (RLS) POLICIES
+-- On existing deployments, deploy PHP with SUPABASE_SECRET_KEY before applying
+-- these policy changes so listing and contact writes continue to work.
 -- ==============================================================================
 
 -- Enable RLS on all tables
+ALTER TABLE public.roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
@@ -102,21 +120,33 @@ ALTER TABLE public.listing_images ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.inquiries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 
--- Account reads and writes go through the PHP server.
-REVOKE ALL ON TABLE public.users FROM PUBLIC, anon, authenticated;
+-- Private data and writes go through the PHP server.
+REVOKE ALL ON TABLE public.roles FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.roles TO service_role;
+REVOKE ALL ON TABLE public.users, public.products, public.listing_images, public.inquiries, public.messages
+    FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.users TO service_role;
-GRANT USAGE ON SEQUENCE public.users_id_seq TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.products, public.listing_images, public.inquiries, public.messages
+    TO service_role;
+GRANT USAGE ON SEQUENCE public.users_id_seq, public.products_id_seq, public.listing_images_id_seq,
+    public.inquiries_id_seq, public.messages_id_seq TO service_role;
 
--- Public Read Policies
+-- Public catalog reads
+GRANT SELECT ON TABLE public.categories, public.products, public.listing_images TO anon, authenticated;
+DROP POLICY IF EXISTS "Public read categories" ON public.categories;
+DROP POLICY IF EXISTS "Public read products" ON public.products;
+DROP POLICY IF EXISTS "Public read listing_images" ON public.listing_images;
 CREATE POLICY "Public read categories" ON public.categories FOR SELECT USING (true);
 CREATE POLICY "Public read products" ON public.products FOR SELECT USING (true);
 CREATE POLICY "Public read listing_images" ON public.listing_images FOR SELECT USING (true);
-CREATE POLICY "Public read inquiries" ON public.inquiries FOR SELECT USING (true);
-CREATE POLICY "Public read messages" ON public.messages FOR SELECT USING (true);
 
--- Public Write Policies (Application-level access)
-CREATE POLICY "Public insert products" ON public.products FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public update products" ON public.products FOR UPDATE USING (true);
-CREATE POLICY "Public insert listing_images" ON public.listing_images FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public insert inquiries" ON public.inquiries FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public insert messages" ON public.messages FOR INSERT WITH CHECK (true);
+-- Remove legacy public access policies from existing projects.
+DROP POLICY IF EXISTS "Public read inquiries" ON public.inquiries;
+DROP POLICY IF EXISTS "Public read messages" ON public.messages;
+DROP POLICY IF EXISTS "Public insert products" ON public.products;
+DROP POLICY IF EXISTS "Public update products" ON public.products;
+DROP POLICY IF EXISTS "Public insert listing_images" ON public.listing_images;
+DROP POLICY IF EXISTS "Public insert inquiries" ON public.inquiries;
+DROP POLICY IF EXISTS "Public insert messages" ON public.messages;
+
+COMMIT;

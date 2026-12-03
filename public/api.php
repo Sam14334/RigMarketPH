@@ -59,7 +59,12 @@ function require_post(): void
 function session_action(): never
 {
     header('Cache-Control: private, no-store');
-    json_response(['ok' => true, 'user' => current_user()]);
+    $user = current_user();
+    if (($user['role'] ?? null) === 'admin' && !is_admin($user)) {
+        $user['role'] = 'user';
+    }
+
+    json_response(['ok' => true, 'user' => $user]);
 }
 
 function categories_action(): never
@@ -270,20 +275,6 @@ function post_body(): array
     $body = json_decode(file_get_contents('php://input'), true);
 
     return is_array($body) ? $body : $_POST;
-}
-
-function current_user(): ?array
-{
-    $sessionId = $_COOKIE[session_name()] ?? '';
-    if (!is_string($sessionId) || !preg_match('/^[A-Za-z0-9,-]{1,256}$/D', $sessionId)) {
-        return null;
-    }
-
-    // A navbar request can finish while another page is opening a signup session.
-    session_id($sessionId);
-    session_start(['read_and_close' => true, 'use_cookies' => false, 'use_strict_mode' => true]);
-
-    return $_SESSION['user'] ?? null;
 }
 
 function catalog_categories(): ?array

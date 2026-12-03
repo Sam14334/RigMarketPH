@@ -273,9 +273,10 @@ function send_account_email(string $email, string $subject, string $text, string
 
 function authenticate(string $email, string $password): ?array
 {
-    $user = account_by_email($email, 'id,name,email,password')[0] ?? null;
+    $fields = 'id,name,email,password,roles(name)';
+    $user = account_by_email($email, $fields)[0] ?? null;
     if ($user === null && $email !== strtolower($email)) {
-        $user = account_by_email(strtolower($email), 'id,name,email,password')[0] ?? null;
+        $user = account_by_email(strtolower($email), $fields)[0] ?? null;
     }
     if ($user === null) {
         return null;
@@ -297,7 +298,12 @@ function authenticate(string $email, string $password): ?array
         );
     }
 
-    return ['id' => (int) $user['id'], 'name' => $user['name'], 'email' => $user['email']];
+    return [
+        'id' => (int) $user['id'],
+        'name' => $user['name'],
+        'email' => $user['email'],
+        'role' => $user['roles']['name'] ?? 'user',
+    ];
 }
 
 function start_user_session(array $user): void

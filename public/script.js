@@ -1177,8 +1177,13 @@
                 .append(document.createTextNode(user.name)),
             logoutForm('text-slate-400 hover:text-red-600 px-3 py-2 font-medium transition')
         );
+        const mobileLogin = $('#mobile-menu a[href="login.php"]');
+        if (user.role === 'admin') {
+            desktop.prepend($('<a href="admin.php" class="text-slate-300 hover:text-brand transition font-medium"><i class="fas fa-user-shield mr-1"></i> Admin</a>'));
+            mobileLogin.before($('<a href="admin.php" class="block py-1 text-slate-300 hover:text-brand"><i class="fas fa-user-shield mr-1"></i> Admin</a>'));
+        }
         $('#desktop-menu a[href="login.php"]').replaceWith(desktop);
-        $('#mobile-menu a[href="login.php"]').replaceWith(
+        mobileLogin.replaceWith(
             $('<a href="listing.php" class="block py-1 text-blue-400 font-semibold"><i class="fas fa-plus-circle mr-1"></i> Make a Listing</a>'),
             logoutForm('block py-1 text-red-600 w-full text-left font-semibold')
         );
