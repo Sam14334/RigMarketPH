@@ -26,6 +26,7 @@
     // Shared catalog and product cards
 
     const CATALOG_PAGE_SIZE = 12;
+    const LISTING_STATUSES = ['Available', 'Reserved', 'Sold'];
     const PRICE_FORMAT = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
     const SEARCH_FIELDS = ['title', 'specs', 'description', 'brand', 'category'];
 
@@ -40,6 +41,10 @@
 
     function formatPrice(price) {
         return '₱ ' + PRICE_FORMAT.format(price);
+    }
+
+    function listingStatus(status) {
+        return status === 'Pending' ? 'Reserved' : (status || 'Available');
     }
 
     const NCR_CITIES = [
@@ -284,12 +289,13 @@
         if (product.condition === "Like New") condBadgeClass = "bg-sky-500/15 text-sky-300 border border-sky-500/30";
 
         let statusBadge = "";
-        if (product.status === "Sold") {
+        const status = listingStatus(product.status);
+        if (status === "Sold") {
             statusBadge = `<div class="absolute inset-0 bg-slate-800/70 flex items-center justify-center z-10">
                               <span class="bg-red-600 text-white font-black uppercase text-xl px-4 py-2 rounded-lg transform -rotate-12 shadow-lg tracking-widest border-2 border-red-700">SOLD</span>
                            </div>`;
-        } else if (product.status === "Pending") {
-            statusBadge = `<div class="absolute top-2 left-2 bg-yellow-500 text-slate-900 text-xs px-2 py-1 rounded shadow font-bold z-10 uppercase tracking-wide">Pending</div>`;
+        } else if (status === "Reserved") {
+            statusBadge = `<div class="absolute top-2 left-2 bg-yellow-500 text-slate-900 text-xs px-2 py-1 rounded shadow font-bold z-10 uppercase tracking-wide">Reserved</div>`;
         }
 
         // Stagger each card's slide-up entrance by 35ms when a grid updates
@@ -680,8 +686,8 @@
         $('#detail-seller').text(product.seller_name || product.sellerName || 'Anonymous User');
         $('#detail-location span').text(product.location);
 
-        const status = product.status || 'Available';
-        const statusClasses = { Available: 'bg-green-500', Pending: 'bg-yellow-500', Sold: 'bg-red-600' };
+        const status = listingStatus(product.status);
+        const statusClasses = { Available: 'bg-green-500', Reserved: 'bg-yellow-500', Sold: 'bg-red-600' };
         $('#detail-status').text(status).addClass(statusClasses[status] || 'bg-slate-800 text-white');
         renderGallery(product);
         $('#details-container').removeClass('hidden');
@@ -1025,6 +1031,188 @@
         });
     }
 
+    // Listing management
+
+    function listingMutation(action, data) {
+        return request(action, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': document.body.dataset.listingCsrf,
+            },
+            body: JSON.stringify(data),
+        });
+    }
+
+    async function initMyListings() {
+        const $items = $('#my-listings-items');
+        const $status = $('#my-listings-status');
+        const $error = $('#my-listings-error');
+        const $previous = $('#my-listings-previous');
+        const $next = $('#my-listings-next');
+        let page = 1;
+        let hasMore = false;
+
+        function showError(message = '') {
+            $error.text(message).toggleClass('hidden', !message);
+        }
+
+        function deleteButton(listing, $row, pending) {
+            return $('<button type="button" data-listing-delete class="text-red-300 hover:underline disabled:opacity-50">')
+                .text(pending ? 'Retry delete' : 'Delete')
+                .on('click', async function () {
+                    if (!pending && !window.confirm('Delete this listing, its media, and any linked messages?')) return;
+
+                    $row.find('select, button').prop('disabled', true);
+                    showError();
+                    $status.text('Deleting listing…');
+                    try {
+                        const { data } = await listingMutation('delete_listing', { id: listing.id });
+                        if (data.cleanup_pending) {
+                            $row.replaceWith(renderListing({ ...listing, deletion_started_at: true }));
+                            $status.text('Listing hidden. Retry delete to finish removing its media.');
+                            return;
+                        }
+
+                        $row.remove();
+                        await loadPage(page);
+                        if (!$error.text()) $status.text('Listing deleted.');
+                    } catch (error) {
+                        await loadPage(page);
+                        $row.find('select, button').prop('disabled', false);
+                        showError(error.message);
+                    }
+                });
+        }
+
+        function renderListing(listing) {
+            const $row = $('<li class="bg-slate-800 border border-slate-700 rounded-lg p-4 flex flex-wrap justify-between items-center gap-3">')
+                .attr('data-listing-id', listing.id)
+                .append($('<div>').append(
+                    $('<h2 class="font-semibold text-white">').text(listing.title),
+                    $('<p class="text-sm text-slate-300">').text(formatPrice(listing.price))
+                ));
+            if (listing.deletion_started_at) {
+                return $row.append($('<div class="flex flex-wrap items-center gap-3 text-sm">').append(
+                    $('<span class="text-yellow-300">').text('Deletion pending'),
+                    deleteButton(listing, $row, true)
+                ));
+            }
+
+            let status = listingStatus(listing.status);
+            const $delete = deleteButton(listing, $row, false);
+            const $select = $('<select class="bg-slate-700 border border-slate-600 rounded px-2 py-1.5 disabled:opacity-50">')
+                .attr({ 'data-listing-status': '', 'aria-label': 'Status for ' + listing.title });
+            LISTING_STATUSES.forEach(value => $('<option>').val(value).text(value).appendTo($select));
+            $select.val(status).on('change', async function () {
+                $select.add($delete).prop('disabled', true);
+                showError();
+                $status.text('');
+                try {
+                    const result = await listingMutation('set_listing_status', { id: listing.id, status: $select.val() });
+                    status = result.data.status;
+                    $status.text('Listing marked ' + status + '.');
+                } catch (error) {
+                    showError(error.message);
+                } finally {
+                    $select.val(status).add($delete).prop('disabled', false);
+                }
+            });
+
+            return $row.append($('<div class="flex flex-wrap items-center gap-3 text-sm">').append(
+                $select,
+                $('<a class="text-slate-300 hover:underline">').attr('href', 'details.php?id=' + listing.id).text('View'),
+                $('<a class="text-brand hover:underline">').attr('href', 'listing.php?edit=' + listing.id).text('Edit'),
+                $delete
+            ));
+        }
+
+        async function loadPage(targetPage) {
+            showError();
+            $status.text('Loading your listings…');
+            $items.attr('aria-busy', 'true');
+            $previous.add($next).prop('disabled', true);
+            try {
+                const result = await request('my_listings', { query: { page: targetPage } });
+                if (!result.data.length && targetPage > 1) {
+                    return await loadPage(targetPage - 1);
+                }
+                page = targetPage;
+                hasMore = result.has_more;
+                $items.empty().append(result.data.map(renderListing));
+                $status.text(result.data.length ? '' : 'You have no listings yet.');
+                $('#my-listings-pagination').toggleClass('hidden', page === 1 && !hasMore);
+                $('#my-listings-page').text('Page ' + page);
+            } catch (error) {
+                $status.text('');
+                showError(error.message);
+            } finally {
+                $items.attr('aria-busy', 'false');
+                $previous.prop('disabled', page === 1);
+                $next.prop('disabled', !hasMore);
+            }
+        }
+
+        $previous.on('click', () => loadPage(page - 1));
+        $next.on('click', () => loadPage(page + 1));
+        await loadPage(page);
+    }
+
+    async function initEditListing() {
+        const $form = $('#listing-form');
+        const $submit = $form.find('button[type="submit"]');
+        const $status = $('#listing-edit-status');
+        const $error = $('#listing-edit-error');
+        const $category = $('#post-category');
+        const $condition = $('#post-condition');
+        const id = Number(document.body.dataset.listingId);
+        const fields = {
+            title: '#post-title', category_id: '#post-category', price: '#post-price', condition: '#post-condition',
+            location: '#post-location', specs: '#post-specs', description: '#post-description',
+        };
+
+        try {
+            const [{ data: listing }, categories] = await Promise.all([
+                request('owned_listing', { query: { id } }),
+                loadCategories(),
+            ]);
+            if (!categories.length) throw new Error('Listing categories are unavailable.');
+            categories.forEach(category => $('<option>').val(category.id).text(category.name).appendTo($category));
+            if (!$condition.find('option').toArray().some(option => option.value === listing.condition)) {
+                $('<option>').val(listing.condition).text(listing.condition).appendTo($condition);
+            }
+            Object.entries(fields).forEach(([field, selector]) => $(selector).val(listing[field] ?? ''));
+            $category.prop('disabled', false);
+            $('#listing-edit-fields').prop('disabled', false);
+            $submit.prop('disabled', false);
+            $status.text('');
+        } catch (error) {
+            $status.text('');
+            $error.text(error.message).removeClass('hidden');
+            return;
+        }
+
+        $form.on('submit', async function (event) {
+            event.preventDefault();
+            if ($submit.prop('disabled')) return;
+            $submit.prop('disabled', true);
+            $status.text('Saving changes…');
+            $error.text('').addClass('hidden');
+            const payload = { id };
+            Object.entries(fields).forEach(([field, selector]) => {
+                payload[field] = String($(selector).val() ?? '').trim();
+            });
+            try {
+                await listingMutation('update_listing', payload);
+                window.location.href = 'my_listings.php';
+            } catch (error) {
+                $status.text('');
+                $error.text(error.message).removeClass('hidden');
+                $submit.prop('disabled', false);
+            }
+        });
+    }
+
     // Support form
 
     function fillSelect($select, items, placeholder) {
@@ -1173,6 +1361,7 @@
 
         const desktop = $('<div class="flex items-center space-x-4">').append(
             $('<a href="listing.php" class="bg-brand text-white px-4 py-2 rounded font-semibold hover:bg-brandDark transition"><i class="fas fa-plus-circle mr-1"></i> Make a Listing</a>'),
+            $('<a href="my_listings.php" class="text-slate-300 hover:text-brand transition font-medium whitespace-nowrap">My Listings</a>'),
             $('<span class="text-slate-300 font-semibold"><i class="fas fa-user-circle text-brand mr-1"></i></span>')
                 .append(document.createTextNode(user.name)),
             logoutForm('text-slate-400 hover:text-red-600 px-3 py-2 font-medium transition')
@@ -1185,6 +1374,7 @@
         $('#desktop-menu a[href="login.php"]').replaceWith(desktop);
         mobileLogin.replaceWith(
             $('<a href="listing.php" class="block py-1 text-blue-400 font-semibold"><i class="fas fa-plus-circle mr-1"></i> Make a Listing</a>'),
+            $('<a href="my_listings.php" class="block py-1 text-slate-300 hover:text-brand">My Listings</a>'),
             logoutForm('block py-1 text-red-600 w-full text-left font-semibold')
         );
     }
@@ -1285,6 +1475,8 @@
             products: initMarket,
             details: initDetails,
             listing: initListing,
+            'my-listings': initMyListings,
+            'edit-listing': initEditListing,
             contact: initContact,
             chat: initChat
         };

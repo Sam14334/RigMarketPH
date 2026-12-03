@@ -310,6 +310,7 @@ function start_user_session(array $user): void
 {
     session_start();
     session_regenerate_id(true);
+    unset($_SESSION['listing_csrf']);
     $_SESSION['user'] = $user;
 }
 

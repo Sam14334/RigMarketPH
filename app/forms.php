@@ -44,6 +44,23 @@ function current_user(): ?array
     return $user;
 }
 
+function listing_management_token(): string
+{
+    header('Cache-Control: private, no-store');
+    session_start(['use_strict_mode' => true]);
+    if (current_user() === null) {
+        session_write_close();
+        header('Location: login.php', true, 302);
+        exit;
+    }
+
+    $_SESSION['listing_csrf'] ??= bin2hex(random_bytes(32));
+    $token = $_SESSION['listing_csrf'];
+    session_write_close();
+
+    return $token;
+}
+
 function is_admin(?array $user): bool
 {
     $userId = (int) ($user['id'] ?? 0);
