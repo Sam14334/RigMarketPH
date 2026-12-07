@@ -81,6 +81,49 @@ export function initAdmin() {
     const $tabBar = $('.adm-tab-bar');
     const $tabPill = $('#adm-tab-pill');
     const $toast = $('#adm-toast');
+    const tabOrder = ['reports', 'users', 'listings'];
+    let activeTab = 'reports';
+
+    function animateRegion($el, direction = 0) {
+        if (!$el || !$el.length) return;
+        const enterClass = direction > 0
+            ? 'adm-panel-enter-right'
+            : direction < 0
+                ? 'adm-panel-enter-left'
+                : 'adm-content-fade';
+        $el.removeClass('adm-panel-enter-right adm-panel-enter-left adm-content-fade');
+        void $el[0].offsetWidth;
+        $el.addClass(enterClass);
+    }
+
+    function positionFilterSlider($group, animate = true) {
+        if (!$group || !$group.length) return;
+        const $active = $group.find('.adm-pill-btn.adm-pill-active');
+        if (!$active.length || !$active[0].offsetWidth) return;
+        let $slider = $group.children('.adm-filter-slider');
+        if (!$slider.length) {
+            $slider = $('<span class="adm-filter-slider" aria-hidden="true"></span>');
+            $group.prepend($slider);
+        }
+        $group.addClass('adm-has-slider');
+        if (!animate) $slider.css('transition', 'none');
+        $slider.css({
+            transform: `translate(${$active[0].offsetLeft}px, ${$active[0].offsetTop}px)`,
+            width: `${$active[0].offsetWidth}px`,
+            height: `${$active[0].offsetHeight}px`,
+            opacity: '1',
+        });
+        if (!animate && $slider[0]) {
+            void $slider[0].offsetWidth;
+            $slider.css('transition', '');
+        }
+    }
+
+    function positionVisibleFilterSliders(animate = false) {
+        $('.adm-panel:not(.hidden) .adm-filter-pills').each(function () {
+            positionFilterSlider($(this), animate);
+        });
+    }
 
     function showToast(message, tone = 'success') {
         $toast
@@ -122,20 +165,23 @@ export function initAdmin() {
     }
 
     function setActiveTab(tabName) {
+        if (tabName === activeTab) return;
+        const direction = tabOrder.indexOf(tabName) >= tabOrder.indexOf(activeTab) ? 1 : -1;
+        activeTab = tabName;
+
         $('.adm-tab-btn').removeClass('adm-tab-active').attr('aria-selected', 'false');
         const $targetBtn = $(`.adm-tab-btn[data-adm-tab="${tabName}"]`).addClass('adm-tab-active').attr('aria-selected', 'true');
         positionTabPill(true);
 
-        $('.adm-panel').addClass('hidden').removeClass('adm-panel-enter');
+        $('.adm-panel').addClass('hidden').removeClass('adm-panel-enter-right adm-panel-enter-left adm-content-fade');
         const $panel = $(`#adm-panel-${tabName}`).removeClass('hidden');
-        void $panel[0]?.offsetWidth;
-        $panel.addClass('adm-panel-enter');
+        animateRegion($panel, direction);
+        requestAnimationFrame(() => positionVisibleFilterSliders(false));
         if ($targetBtn.length) $targetBtn[0].scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
     }
 
     async function refreshModerationData() {
         dataCurrent = false;
-        const $refresh = $('#adm-refresh').prop('disabled', true);
         const $status = $('#adm-load-status').text('Loading moderation records…');
         try {
             const { data } = await request('admin_moderation_data');
@@ -146,10 +192,8 @@ export function initAdmin() {
             return true;
         } catch (error) {
             $('#adm-summary dd').text('—');
-            $status.text(error.message + ' Use Refresh to reload the workspace.');
+            $status.text(error.message + ' Reload the page to try again.');
             return false;
-        } finally {
-            $refresh.prop('disabled', false);
         }
     }
 
@@ -157,7 +201,7 @@ export function initAdmin() {
         if (actionPending || !dataCurrent) return false;
         actionPending = true;
         const $error = $(target.report_id ? '#adm-report-error' : '#adm-confirm-error').empty();
-        const $buttons = $('#adm-confirm-submit, .adm-report-decision-btn, #adm-refresh').prop('disabled', true);
+        const $buttons = $('#adm-confirm-submit, .adm-report-decision-btn').prop('disabled', true);
         try {
             await request('apply_moderation_action', {
                 method: 'POST',
@@ -168,7 +212,7 @@ export function initAdmin() {
                 body: JSON.stringify({ ...target, decision, note }),
             });
             const refreshed = await refreshModerationData();
-            showToast(refreshed ? 'Moderation action saved.' : 'Action saved. Refresh to see the updated records.', refreshed ? 'success' : 'warning');
+            showToast(refreshed ? 'Moderation action saved.' : 'Action saved. Reload the page to see the updated records.', refreshed ? 'success' : 'warning');
             return true;
         } catch (error) {
             if (error.status === 409) await refreshModerationData();
@@ -215,7 +259,7 @@ export function initAdmin() {
                     targetChipHtml = `
                         <div class="adm-target-chip">
                             <img src="${escapeHtml(targetListing.image)}" alt="" class="adm-target-thumb" onerror="this.style.display='none';">
-                            <div>
+                            <div class="adm-listing-meta">
                                 <span class="font-semibold text-white block leading-tight">${escapeHtml(targetListing.title)}</span>
                                 <span class="text-xs text-slate-400">Seller: ${escapeHtml(targetListing.seller)} &bull; ${escapeHtml(formatPrice(targetListing.price))}</span>
                             </div>
@@ -228,7 +272,7 @@ export function initAdmin() {
                 targetChipHtml = `
                     <div class="adm-target-chip">
                         <span class="rm-user-avatar" aria-hidden="true">${escapeHtml(targetUser.name.charAt(0).toUpperCase())}</span>
-                        <div>
+                        <div class="adm-user-meta">
                             <span class="font-semibold text-white block leading-tight">${escapeHtml(targetUser.name)}</span>
                             <span class="text-xs text-slate-400">${escapeHtml(targetUser.email)} &bull; Status: ${escapeHtml(targetUser.status)}</span>
                         </div>
@@ -265,6 +309,59 @@ export function initAdmin() {
         }).join(''));
     }
 
+    function renderUserRow(u) {
+        const userListingsCount = state.listings.filter(l => l.userId === u.id).length;
+        const isAdmin = u.role === 'Admin';
+        const roleBadge = isAdmin
+            ? '<span class="adm-badge adm-badge-brand">Admin</span>'
+            : '<span class="adm-badge adm-badge-slate">User</span>';
+
+        let actionBtns = `
+            <button type="button" class="adm-btn adm-btn-neutral adm-inspect-user-btn" data-user-id="${u.id}">
+                <i class="fas fa-eye text-xs" aria-hidden="true"></i><span>Inspect</span>
+            </button>
+        `;
+
+        if (isAdmin) {
+            actionBtns += '<span class="adm-protected-tag"><i class="fas fa-shield-alt text-xs" aria-hidden="true"></i><span>Protected</span></span>';
+        } else if (u.status === 'Active') {
+            actionBtns += `
+                <button type="button" class="adm-btn adm-btn-amber adm-suspend-user-btn" data-user-id="${u.id}">Suspend</button>
+                <button type="button" class="adm-btn adm-btn-danger adm-ban-user-btn" data-user-id="${u.id}">Ban</button>
+            `;
+        } else if (u.status === 'Suspended') {
+            actionBtns += `
+                <button type="button" class="adm-btn adm-btn-success adm-restore-user-btn" data-user-id="${u.id}">Restore</button>
+                <button type="button" class="adm-btn adm-btn-danger adm-ban-user-btn" data-user-id="${u.id}">Ban</button>
+            `;
+        } else {
+            actionBtns += `
+                <button type="button" class="adm-btn adm-btn-success adm-restore-user-btn" data-user-id="${u.id}">Unban</button>
+            `;
+        }
+
+        return `
+            <tr>
+                <td>
+                    <div class="adm-user-cell">
+                        <span class="adm-user-avatar${isAdmin ? ' adm-user-avatar-admin' : ''}" aria-hidden="true">${escapeHtml(u.name.charAt(0).toUpperCase())}</span>
+                        <div class="adm-user-meta">
+                            <div class="adm-user-name">${escapeHtml(u.name)}</div>
+                            <div class="adm-user-joined">Joined ${escapeHtml(u.joined)}</div>
+                        </div>
+                    </div>
+                </td>
+                <td>${escapeHtml(u.email)}</td>
+                <td>${roleBadge}</td>
+                <td class="adm-col-num adm-tabular font-semibold text-white">${userListingsCount}</td>
+                <td>${statusBadgeHtml(u.status)}</td>
+                <td class="text-right">
+                    <div class="adm-row-actions">${actionBtns}</div>
+                </td>
+            </tr>
+        `;
+    }
+
     function renderUsers() {
         const q = userSearch.trim().toLowerCase();
         const filtered = state.users.filter(u => {
@@ -273,63 +370,33 @@ export function initAdmin() {
             return matchesStatus && matchesText;
         });
 
-        const $tbody = $('#adm-users-tbody');
-        if (!filtered.length) {
-            $tbody.html('<tr><td colspan="6" class="text-center py-10 text-slate-400">No users match your current search or filter.</td></tr>');
-            return;
-        }
+        const admins = filtered.filter(u => u.role === 'Admin');
+        const members = filtered.filter(u => u.role !== 'Admin');
 
-        $tbody.html(filtered.map(u => {
-            const userListingsCount = state.listings.filter(l => l.userId === u.id).length;
-            const roleBadge = u.role === 'Admin'
-                ? '<span class="adm-badge adm-badge-brand">Admin</span>'
-                : '<span class="adm-badge adm-badge-slate">User</span>';
+        const $adminsSection = $('#adm-admins-section');
+        const $membersSection = $('#adm-members-section');
+        const $adminsTbody = $('#adm-admins-tbody');
+        const $membersTbody = $('#adm-users-tbody');
 
-            let actionBtns = `
-                <button type="button" class="adm-btn adm-btn-neutral adm-inspect-user-btn" data-user-id="${u.id}">
-                    <i class="fas fa-eye text-xs" aria-hidden="true"></i><span>Inspect</span>
-                </button>
-            `;
+        $('#adm-admins-count').text(admins.length.toLocaleString());
+        $('#adm-members-count').text(members.length.toLocaleString());
 
-            if (u.role === 'Admin') {
-                actionBtns += '<span class="text-xs text-slate-500 italic px-2">Protected</span>';
-            } else if (u.status === 'Active') {
-                actionBtns += `
-                    <button type="button" class="adm-btn adm-btn-amber adm-suspend-user-btn" data-user-id="${u.id}">Suspend</button>
-                    <button type="button" class="adm-btn adm-btn-danger adm-ban-user-btn" data-user-id="${u.id}">Ban</button>
-                `;
-            } else if (u.status === 'Suspended') {
-                actionBtns += `
-                    <button type="button" class="adm-btn adm-btn-success adm-restore-user-btn" data-user-id="${u.id}">Restore</button>
-                    <button type="button" class="adm-btn adm-btn-danger adm-ban-user-btn" data-user-id="${u.id}">Ban</button>
-                `;
+        const showAdmins = admins.length > 0;
+        $adminsSection.toggleClass('hidden', !showAdmins);
+        $adminsTbody.html(showAdmins ? admins.map(renderUserRow).join('') : '');
+
+        const hideMembersForAdminSearch = Boolean(q) && admins.length > 0 && members.length === 0;
+        $membersSection.toggleClass('hidden', hideMembersForAdminSearch);
+        if (!hideMembersForAdminSearch) {
+            if (!members.length) {
+                const emptyText = !filtered.length
+                    ? 'No accounts match your current search or filter.'
+                    : 'No community users match this filter.';
+                $membersTbody.html(`<tr><td colspan="6" class="text-center py-10 text-slate-400">${emptyText}</td></tr>`);
             } else {
-                actionBtns += `
-                    <button type="button" class="adm-btn adm-btn-success adm-restore-user-btn" data-user-id="${u.id}">Unban</button>
-                `;
+                $membersTbody.html(members.map(renderUserRow).join(''));
             }
-
-            return `
-                <tr>
-                    <td>
-                        <div class="flex items-center gap-2.5">
-                            <span class="rm-user-avatar" aria-hidden="true">${escapeHtml(u.name.charAt(0).toUpperCase())}</span>
-                            <div>
-                                <div class="font-semibold text-white leading-tight">${escapeHtml(u.name)}</div>
-                                <div class="text-xs text-slate-400">Joined ${escapeHtml(u.joined)}</div>
-                            </div>
-                        </div>
-                    </td>
-                    <td>${escapeHtml(u.email)}</td>
-                    <td>${roleBadge}</td>
-                    <td class="adm-tabular font-semibold text-white">${userListingsCount}</td>
-                    <td>${statusBadgeHtml(u.status)}</td>
-                    <td class="text-right">
-                        <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">${actionBtns}</div>
-                    </td>
-                </tr>
-            `;
-        }).join(''));
+        }
     }
 
     function renderListings() {
@@ -353,11 +420,11 @@ export function initAdmin() {
         $tbody.html(filtered.map(l => `
             <tr>
                 <td>
-                    <div class="flex items-center gap-3">
+                    <div class="adm-listing-cell">
                         <div class="adm-listing-thumb">
                             <img src="${escapeHtml(l.image)}" alt="" width="44" height="44" onerror="this.style.display='none';">
                         </div>
-                        <div class="min-w-0">
+                        <div class="adm-listing-meta">
                             <a href="details.php?id=${l.id}&amp;moderation=1" class="font-semibold text-white hover:text-brand block truncate max-w-xs">${escapeHtml(l.title)}</a>
                             <span class="text-xs text-slate-400">${escapeHtml(l.category)} &bull; ${escapeHtml(l.location)}</span>
                         </div>
@@ -408,38 +475,39 @@ export function initAdmin() {
         if (!user) return;
         const userListings = state.listings.filter(l => l.userId === user.id);
 
+        const isAdmin = user.role === 'Admin';
         $('#adm-user-modal-title').text(`Account Details — ${user.name}`);
         $('#adm-user-modal-body').html(`
-            <div class="flex items-center gap-3 p-3.5 rounded-lg bg-slate-900 border border-slate-700">
-                <span class="rm-user-avatar" style="width:40px;height:40px;font-size:1rem;">${escapeHtml(user.name.charAt(0).toUpperCase())}</span>
-                <div class="min-w-0 flex-grow">
+            <div class="adm-modal-box adm-user-cell">
+                <span class="adm-user-avatar adm-user-avatar-lg${isAdmin ? ' adm-user-avatar-admin' : ''}" aria-hidden="true">${escapeHtml(user.name.charAt(0).toUpperCase())}</span>
+                <div class="adm-user-meta flex-grow">
                     <div class="flex items-center gap-2 flex-wrap">
                         <h3 class="font-bold text-white">${escapeHtml(user.name)}</h3>
                         ${statusBadgeHtml(user.status)}
                     </div>
-                    <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(user.email)} &bull; Role: ${escapeHtml(user.role)} &bull; Joined ${escapeHtml(user.joined)}</p>
+                    <p class="text-xs text-slate-400">${escapeHtml(user.email)} &bull; Role: ${escapeHtml(user.role)} &bull; Joined ${escapeHtml(user.joined)}</p>
                 </div>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
-                <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
+                <div class="adm-modal-box">
                     <span class="text-xs text-slate-400 block">Posted Listings</span>
                     <span class="text-xl font-bold text-white adm-tabular">${userListings.length}</span>
                 </div>
-                <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
+                <div class="adm-modal-box">
                     <span class="text-xs text-slate-400 block">Recorded Warnings</span>
                     <span class="text-xl font-bold text-white adm-tabular">${user.warnings}</span>
                 </div>
             </div>
 
-            ${user.note ? `<div class="p-3 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-300"><strong class="text-slate-200 block mb-1">Latest Moderation Note:</strong>${escapeHtml(user.note)}</div>` : ''}
+            ${user.note ? `<div class="adm-modal-box text-xs text-slate-300"><strong class="text-slate-200 block mb-1">Latest Moderation Note:</strong>${escapeHtml(user.note)}</div>` : ''}
 
             <div>
-                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Listing Activity</h4>
+                <h4 class="adm-modal-label">Listing Activity</h4>
                 ${userListings.length ? `
                     <div class="space-y-2">
                         ${userListings.map(l => `
-                            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-between gap-2 text-xs">
+                            <div class="adm-modal-list-row">
                                 <span class="font-semibold text-white truncate">${escapeHtml(l.title)}</span>
                                 <div class="flex items-center gap-2 flex-shrink-0">
                                     <span class="text-slate-300 adm-tabular">${escapeHtml(formatPrice(l.price))}</span>
@@ -482,16 +550,16 @@ export function initAdmin() {
                 <span class="text-xs font-semibold text-brand">${escapeHtml(report.category)}</span>
                 <span class="text-xs text-slate-400">&bull; ${escapeHtml(report.date)}</span>
             </div>
-            <div class="p-3.5 rounded-lg bg-slate-900 border border-slate-700 text-sm text-slate-200 leading-relaxed">
+            <div class="adm-modal-box text-sm text-slate-200 leading-relaxed">
                 ${escapeHtml(report.message)}
                 <p class="text-xs text-slate-400 mt-2">Reported by ${escapeHtml(report.reporter)} (${escapeHtml(report.reporterEmail)})</p>
             </div>
             ${targetListing ? `
-                <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
-                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Reported Listing</span>
-                    <div class="flex items-center gap-3">
+                <div class="adm-modal-box">
+                    <span class="adm-modal-label">Reported Listing</span>
+                    <div class="adm-listing-cell">
                         <img src="${escapeHtml(targetListing.image)}" alt="" class="adm-target-thumb" width="32" height="32" onerror="this.style.display='none';">
-                        <div>
+                        <div class="adm-listing-meta">
                             <a href="details.php?id=${targetListing.id}&amp;moderation=1" class="text-sm font-bold text-white hover:text-brand">${escapeHtml(targetListing.title)}</a>
                             <p class="text-xs text-slate-400">Seller: ${escapeHtml(targetListing.seller)} &bull; ${escapeHtml(formatPrice(targetListing.price))}</p>
                         </div>
@@ -499,22 +567,22 @@ export function initAdmin() {
                 </div>
             ` : ''}
             ${targetUser ? `
-                <div class="p-3 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-between gap-2">
-                    <div>
-                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400 block">Related Account</span>
-                        <p class="text-sm font-bold text-white mt-0.5">${escapeHtml(targetUser.name)} <span class="text-xs font-normal text-slate-400">(${escapeHtml(targetUser.email)})</span></p>
+                <div class="adm-modal-box flex items-center justify-between gap-2">
+                    <div class="adm-user-meta">
+                        <span class="adm-modal-label" style="margin-bottom:0;">Related Account</span>
+                        <p class="text-sm font-bold text-white">${escapeHtml(targetUser.name)} <span class="text-xs font-normal text-slate-400">(${escapeHtml(targetUser.email)})</span></p>
                     </div>
                     ${statusBadgeHtml(targetUser.status)}
                 </div>
             ` : ''}
             ${report.decision ? `
-                <div class="p-3 rounded-lg bg-slate-900 border border-slate-700 text-sm">
+                <div class="adm-modal-box text-sm">
                     <p>${escapeHtml(decisions[report.decision])} by ${escapeHtml(report.decidedBy)} on ${escapeHtml(formatDate(report.decidedAt))}</p>
                     <p class="text-slate-400">${escapeHtml(report.decisionNote)}</p>
                 </div>
             ` : `
                 <div>
-                    <label for="adm-report-decision-note" class="block text-xs font-bold text-slate-400 mb-1.5">Decision note (optional)</label>
+                    <label for="adm-report-decision-note" class="adm-modal-label">Decision note (optional)</label>
                     <textarea id="adm-report-decision-note" maxlength="1000" class="adm-textarea"></textarea>
                 </div>
             `}
@@ -543,10 +611,16 @@ export function initAdmin() {
     });
 
     $('#adm-report-status-filters').on('click', '.adm-pill-btn', function () {
+        const $group = $('#adm-report-status-filters');
+        const $prev = $group.find('.adm-pill-btn.adm-pill-active');
+        if (this === $prev[0]) return;
+        const direction = $(this).index('.adm-pill-btn') > $prev.index('.adm-pill-btn') ? 1 : -1;
         reportStatusFilter = $(this).attr('data-report-status');
-        $('#adm-report-status-filters .adm-pill-btn').removeClass('adm-pill-active');
+        $group.find('.adm-pill-btn').removeClass('adm-pill-active');
         $(this).addClass('adm-pill-active');
+        positionFilterSlider($group, true);
         renderReports();
+        animateRegion($('#adm-reports-list'), direction);
     });
     $('#adm-reports-search').on('input', function () {
         reportSearch = $(this).val() || '';
@@ -554,10 +628,16 @@ export function initAdmin() {
     });
 
     $('#adm-user-status-filters').on('click', '.adm-pill-btn', function () {
+        const $group = $('#adm-user-status-filters');
+        const $prev = $group.find('.adm-pill-btn.adm-pill-active');
+        if (this === $prev[0]) return;
+        const direction = $(this).index('.adm-pill-btn') > $prev.index('.adm-pill-btn') ? 1 : -1;
         userStatusFilter = $(this).attr('data-user-status');
-        $('#adm-user-status-filters .adm-pill-btn').removeClass('adm-pill-active');
+        $group.find('.adm-pill-btn').removeClass('adm-pill-active');
         $(this).addClass('adm-pill-active');
+        positionFilterSlider($group, true);
         renderUsers();
+        animateRegion($('#adm-panel-users .adm-user-groups'), direction);
     });
     $('#adm-users-search').on('input', function () {
         userSearch = $(this).val() || '';
@@ -565,10 +645,16 @@ export function initAdmin() {
     });
 
     $('#adm-listing-status-filters').on('click', '.adm-pill-btn', function () {
+        const $group = $('#adm-listing-status-filters');
+        const $prev = $group.find('.adm-pill-btn.adm-pill-active');
+        if (this === $prev[0]) return;
+        const direction = $(this).index('.adm-pill-btn') > $prev.index('.adm-pill-btn') ? 1 : -1;
         listingStatusFilter = $(this).attr('data-listing-status');
-        $('#adm-listing-status-filters .adm-pill-btn').removeClass('adm-pill-active');
+        $group.find('.adm-pill-btn').removeClass('adm-pill-active');
         $(this).addClass('adm-pill-active');
+        positionFilterSlider($group, true);
         renderListings();
+        animateRegion($('#adm-panel-listings .adm-table-wrap'), direction);
     });
     $('#adm-listings-search').on('input', function () {
         listingSearch = $(this).val() || '';
@@ -586,7 +672,7 @@ export function initAdmin() {
         }
     });
 
-    $('#adm-users-tbody').on('click', '.adm-inspect-user-btn', function () {
+    $('#adm-panel-users').on('click', '.adm-inspect-user-btn', function () {
         openUserInspector(Number(this.dataset.userId));
     });
 
@@ -662,10 +748,14 @@ export function initAdmin() {
 
     $('#adm-toast-close').on('click', () => $toast.addClass('hidden'));
 
-    $('#adm-refresh').on('click', refreshModerationData);
-
-    $(window).on('resize', () => positionTabPill(false));
+    $(window).on('resize', () => {
+        positionTabPill(false);
+        positionVisibleFilterSliders(false);
+    });
 
     void refreshModerationData();
-    requestAnimationFrame(() => positionTabPill(false));
+    requestAnimationFrame(() => {
+        positionTabPill(false);
+        positionVisibleFilterSliders(false);
+    });
 }

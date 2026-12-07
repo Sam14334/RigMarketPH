@@ -39,8 +39,8 @@ export function clearNavUserHint() {
 export function syncGuestNavigation() {
     clearNavUserHint();
     $('#desktop-menu [data-nav-preloaded]').remove();
-    $('#desktop-menu a[href="login.php"]').css('display', '');
-    $('#mobile-menu a[href="login.php"]').css('display', '');
+    $('#desktop-menu a[href="login.php"]').removeClass('rm-hidden-preload').css('display', '');
+    $('#mobile-menu a[href="login.php"]').removeClass('rm-hidden-preload').css('display', '');
 }
 
 function logoutForm(buttonClass, iconClass = '') {
@@ -220,14 +220,14 @@ export function updateNavigation(user) {
     };
 
     const $userDropdown = $('<div id="nav-user-dropdown" class="rm-user-dropdown" role="menu">').append(
-        $('<div class="px-3 py-2 border-b border-slate-700 mb-1">').append(
-            $('<div class="flex items-center justify-between gap-2">').append(
-                $('<span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Signed in as</span>'),
+        $('<div class="rm-dropdown-header">').append(
+            $('<div class="rm-dropdown-header-row">').append(
+                $('<span class="rm-dropdown-meta">Signed in as</span>'),
                 user.role === 'admin'
-                    ? $('<span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-brand/20 text-brand border border-brand/40">Admin</span>')
+                    ? $('<span class="rm-role-badge">Admin</span>')
                     : null
             ),
-            $('<p class="text-sm font-bold text-white truncate mt-0.5"></p>').text(user.name)
+            $('<p class="rm-dropdown-username"></p>').text(user.name)
         ),
         dropdownLink('my_listings.php', 'fa-list-ul', 'My Listings', myListingsActive),
         dropdownLink('chat.php', 'fa-comment-dots', 'Messages', messagesActive),
@@ -287,18 +287,21 @@ export function updateNavigation(user) {
         : mobileLogin;
     const mobileNavLink = (href, iconClass, label, isActive) => {
         const $link = $('<a>').attr('href', href)
-            .addClass('flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors ' + (isActive ? 'bg-brand/15 text-white font-semibold border border-brand/40' : 'text-slate-300 hover:bg-slate-700/70 hover:text-white font-medium'))
+            .addClass('rm-mobile-nav-link' + (isActive ? ' rm-mobile-nav-link-active' : ''))
             .append($('<i>').addClass(`fas ${iconClass} text-xs w-4 text-center`), $('<span>').text(label));
         if (isActive) $link.attr('aria-current', 'page');
         return $link;
     };
 
     mobileAuthTarget.replaceWith(
-        $('<div class="px-3 py-2 mb-1 rounded-lg bg-slate-900/60 border border-slate-700 flex items-center gap-2.5">').append(
+        $('<div class="rm-mobile-user-card">').append(
             $('<span class="rm-user-avatar">').text(userInitial),
-            $('<div class="min-w-0">').append(
-                $('<p class="text-sm font-bold text-white truncate"></p>').text(user.name),
-                $('<p class="text-[11px] text-slate-400">Signed in</p>')
+            $('<div class="min-w-0 flex-1">').append(
+                $('<div class="rm-dropdown-header-row">').append(
+                    $('<p class="rm-dropdown-username"></p>').text(user.name),
+                    user.role === 'admin' ? $('<span class="rm-role-badge">Admin</span>') : null
+                ),
+                $('<p class="rm-dropdown-meta">Signed in</p>')
             )
         ),
         $('<a href="listing.php" class="rm-nav-cta w-full justify-center mb-2"><i class="fas fa-plus-circle text-xs"></i><span>Make a Listing</span></a>'),

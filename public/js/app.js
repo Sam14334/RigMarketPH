@@ -14,7 +14,7 @@
  */
 
 import { getSession, SESSION_CHANGE_KEY, generateClientId } from './core/api.js';
-import { initNavigation, updateNavigation, syncGuestNavigation } from './components/navigation.js?v=20261207-2';
+import { initNavigation, updateNavigation, syncGuestNavigation } from './components/navigation.js?v=20261207-9';
 import { initLocationPickers } from './components/location-picker.js';
 
 /**
@@ -28,9 +28,9 @@ const PAGE_LOADERS = {
     'my-listings': () => import('./pages/my-listings.js').then(m => m.initMyListings()),
     'edit-listing': () => import('./pages/listing-edit.js').then(m => m.initEditListing()),
     contact: () => import('./pages/contact.js').then(m => m.initContact()),
-    chat: () => import('./pages/chat.js?v=20261207-8').then(m => m.initChat()),
+    chat: () => import('./pages/chat.js?v=20261207-9').then(m => m.initChat()),
     login: () => import('./pages/auth.js?v=20261207-2').then(m => m.initAuth()),
-    admin: () => import('./pages/admin.js?v=20261207-7').then(m => m.initAdmin()),
+    admin: () => import('./pages/admin.js?v=20261207-11').then(m => m.initAdmin()),
 };
 
 function handleAuthQueryNotices() {
