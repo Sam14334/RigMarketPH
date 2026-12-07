@@ -16,7 +16,55 @@
 
 import { request, SESSION_CHANGE_KEY, generateClientId } from '../core/api.js';
 import { initReportDialog } from './report.js';
-import { updateNavigation } from '../components/navigation.js?v=20261207-2';
+import { updateNavigation } from '../components/navigation.js?v=20261207-9';
+
+function peerInitial(name) {
+    const trimmed = String(name || '').trim();
+    return (trimmed.charAt(0) || '?').toUpperCase();
+}
+
+function parseTimestamp(value) {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function sameCalendarDay(a, b) {
+    return a.getFullYear() === b.getFullYear()
+        && a.getMonth() === b.getMonth()
+        && a.getDate() === b.getDate();
+}
+
+function formatInboxTime(value) {
+    const date = parseTimestamp(value);
+    if (!date) return '';
+    const now = new Date();
+    if (sameCalendarDay(date, now)) {
+        return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (sameCalendarDay(date, yesterday)) return 'Yesterday';
+    if (date.getFullYear() === now.getFullYear()) {
+        return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    }
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatDateDivider(date) {
+    const now = new Date();
+    if (sameCalendarDay(date, now)) return 'Today';
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (sameCalendarDay(date, yesterday)) return 'Yesterday';
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatMessageTime(value) {
+    const date = parseTimestamp(value);
+    if (!date) return '';
+    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
 
 /**
  * Initializes the private messaging application on `chat.php`.
@@ -33,6 +81,9 @@ export async function initChat() {
     const $sessionStatus = $('#chat-session-status');
     const $sessionRetry = $('#chat-session-retry');
     const $inbox = $('#chat-list');
+    const $inboxCount = $('#chat-inbox-count');
+    const $adminPill = $('#chat-admin-pill');
+    const $adminDashboardLink = $('#chat-admin-dashboard-link');
     const $inboxStatus = $('#chat-inbox-status');
     const $inboxRetry = $('#chat-inbox-retry');
     const $inboxOlder = $('#chat-inbox-older');
@@ -42,6 +93,7 @@ export async function initChat() {
     const $reopenListing = $('#chat-reopen-listing');
     const $main = $('#chat-main');
     const $peer = $('#chat-peer-name');
+    const $peerAvatar = $('#chat-peer-avatar');
     const $reportUser = $('#report-chat-user-btn');
     initReportDialog($reportUser[0], () => active?.canSubmitReports && conversationId ? { conversationId } : null);
     const $listingLink = $('#chat-product-link');
@@ -53,7 +105,21 @@ export async function initChat() {
     const $historyStatus = $('#chat-history-status');
     const $input = $('#chat-input');
     const $send = $('#chat-form button[type="submit"]');
+    const $sendLabel = $send.find('[data-send-label]');
     const $composeStatus = $('#chat-compose-status');
+    const $charCount = $('#chat-char-count');
+
+    function syncComposerMeta() {
+        const len = [...draft].length;
+        $charCount.text(`${len.toLocaleString()} / 2,000`)
+            .toggleClass('chat-char-count-warn', len >= 1800 && len <= 2000)
+            .toggleClass('chat-char-count-over', len > 2000);
+        const inputEl = $input[0];
+        if (inputEl) {
+            inputEl.style.height = 'auto';
+            inputEl.style.height = Math.min(inputEl.scrollHeight, 132) + 'px';
+        }
+    }
 
     let inboxItems = new Map();
     const messages = new Map();
@@ -87,9 +153,12 @@ export async function initChat() {
         pending = null;
         inboxItems.clear();
         messages.clear();
-        $inbox.add($messages).add($peer).add($listingTitle).add($listingLink).empty();
+        $inbox.add($messages).add($peer).add($peerAvatar).add($listingTitle).add($listingLink).empty();
+        $inboxCount.addClass('hidden').empty();
+        $adminPill.add($adminDashboardLink).addClass('hidden');
         $listingLink.add($reopenListing).removeAttr('href');
         $composeStatus.empty();
+        syncComposerMeta();
     }
 
     function invalidate() {
@@ -113,7 +182,10 @@ export async function initChat() {
             invalidate();
             return null;
         }
-        scope.canSubmitReports = user.role !== 'admin';
+        scope.isAdmin = user.role === 'admin';
+        scope.canSubmitReports = !scope.isAdmin;
+        $adminPill.toggleClass('hidden', !scope.isAdmin);
+        $adminDashboardLink.toggleClass('hidden', !scope.isAdmin);
         $reportUser.toggleClass('hidden', !scope.canSubmitReports || !conversationId);
         return user;
     }
@@ -131,17 +203,27 @@ export async function initChat() {
     function renderInbox() {
         $inbox.empty();
         for (const item of inboxItems.values()) {
-            const link = $('<a class="block p-3 rounded bg-slate-700/60 hover:bg-slate-700">')
+            const timeLabel = formatInboxTime(item.last_message_at);
+            const isCurrent = item.conversation_id === conversationId;
+            const $topRow = $('<div class="chat-list-top">').append(
+                $('<span class="chat-list-peer">').text(item.peer_name),
+                timeLabel ? $('<span class="chat-list-time">').text(timeLabel) : null
+            );
+            const link = $('<a class="chat-list-link">')
                 .attr('href', 'chat.php?conversation=' + encodeURIComponent(item.conversation_id))
                 .append(
-                    $('<span class="block text-sm font-semibold truncate">').text(item.peer_name),
-                    $('<span class="block text-xs text-slate-300 truncate">').text(item.listing_title)
+                    $('<span class="chat-avatar" aria-hidden="true">').text(peerInitial(item.peer_name)),
+                    $('<div class="chat-list-meta">').append(
+                        $topRow,
+                        $('<span class="chat-list-listing">').text(item.listing_title)
+                    )
                 );
-            if (item.conversation_id === conversationId) {
-                link.attr('aria-current', 'page').addClass('border-l-4 border-brand');
+            if (isCurrent) {
+                link.attr('aria-current', 'page').addClass('chat-list-link-active');
             }
             $inbox.append($('<li>').append(link));
         }
+        $inboxCount.text(String(inboxItems.size)).toggleClass('hidden', inboxItems.size === 0);
         $inboxStatus.text(inboxItems.size ? '' : 'No conversations yet.');
         $inboxOlder.toggleClass('hidden', !inboxBeforeId);
     }
@@ -197,7 +279,9 @@ export async function initChat() {
 
     function renderHeader(context) {
         $peer.text(context.peer_name);
+        $peerAvatar.text(peerInitial(context.peer_name));
         $reportUser.toggleClass('hidden', !active?.canSubmitReports || !context.conversation_id);
+        $adminDashboardLink.toggleClass('hidden', !active?.isAdmin);
         $listingLink.text(context.listing_title).toggleClass('hidden', !context.product_id);
         $listingTitle.text(context.listing_title).toggleClass('hidden', Boolean(context.product_id));
         if (context.product_id) {
@@ -210,9 +294,12 @@ export async function initChat() {
     function renderComposer(scope) {
         const canSend = composerReady && active === scope && scope.revealed;
         $input.prop({ disabled: !canSend, readOnly: Boolean(pending) });
-        $send.prop('disabled', !canSend || Boolean(scope.sending))
-            .text(scope.sending ? 'Sending…' : pending ? 'Retry send' : 'Send');
+        $send.prop('disabled', !canSend || Boolean(scope.sending));
+        const labelText = scope.sending ? 'Sending…' : pending ? 'Retry send' : 'Send';
+        if ($sendLabel.length) $sendLabel.text(labelText);
+        else $send.text(labelText);
         if (canSend && $input.val() !== draft) $input.val(draft);
+        syncComposerMeta();
     }
 
     function mergeMessages(items, scroll = 'follow') {
@@ -227,13 +314,31 @@ export async function initChat() {
         const previousHeight = historyPane.scrollHeight;
         const nearBottom = previousHeight - previousTop - historyPane.clientHeight < 80;
         const entries = Array.from(messages.values()).sort((a, b) => a.id - b.id);
-        $messages.empty().append(entries.map(message =>
-            $('<li class="flex">').addClass(message.is_mine ? 'justify-end' : 'justify-start').append(
-                $('<p class="max-w-[85%] min-w-0 whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm">')
-                    .addClass(message.is_mine ? 'bg-brand text-white' : 'bg-slate-800 border border-slate-700')
-                    .text(message.body)
-            )
-        ));
+        const nodes = [];
+        let lastDayKey = null;
+        for (const message of entries) {
+            const parsedDate = parseTimestamp(message.created_at);
+            if (parsedDate) {
+                const dayKey = `${parsedDate.getFullYear()}-${parsedDate.getMonth()}-${parsedDate.getDate()}`;
+                if (dayKey !== lastDayKey) {
+                    lastDayKey = dayKey;
+                    nodes.push(
+                        $('<li class="chat-date-divider" role="separator">').text(formatDateDivider(parsedDate))
+                    );
+                }
+            }
+            const timeLabel = formatMessageTime(message.created_at);
+            const $row = $('<li class="chat-msg-row">')
+                .addClass(message.is_mine ? 'chat-msg-row-mine' : 'chat-msg-row-peer')
+                .append(
+                    $('<p class="chat-bubble">')
+                        .addClass(message.is_mine ? 'chat-bubble-mine' : 'chat-bubble-peer')
+                        .text(message.body),
+                    timeLabel ? $('<time class="chat-msg-time">').attr('datetime', message.created_at).text(timeLabel) : null
+                );
+            nodes.push($row);
+        }
+        $messages.empty().append(nodes);
         if (scroll === 'bottom' || (scroll === 'follow' && nearBottom)) {
             historyPane.scrollTop = historyPane.scrollHeight;
         } else if (scroll === 'preserve') {
@@ -482,7 +587,16 @@ export async function initChat() {
     $inboxOlder.on('click', () => { if (active && inboxBeforeId) void loadInbox(active, inboxBeforeId); });
     $threadRetry.on('click', () => { if (active) void loadTarget(active); });
     $historyOlder.on('click', () => { if (active && hasOlder) void loadOlder(active); });
-    $input.on('input', () => { draft = $input.val(); });
+    $input.on('input', () => {
+        draft = $input.val();
+        syncComposerMeta();
+    });
+    $input.on('keydown', event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            if (active && composerReady && !active.sending) void sendMessage(active);
+        }
+    });
     $('#chat-form').on('submit', event => {
         event.preventDefault();
         if (active && composerReady && !active.sending) void sendMessage(active);

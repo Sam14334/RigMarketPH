@@ -26,8 +26,8 @@
         var mobileLogin = mobileMenu ? mobileMenu.querySelector('a[href="login.php"]') : null;
 
         if (params.get('login') === 'success') {
-            if (desktopLogin) desktopLogin.style.display = 'none';
-            if (mobileLogin) mobileLogin.style.display = 'none';
+            if (desktopLogin) desktopLogin.classList.add('rm-hidden-preload');
+            if (mobileLogin) mobileLogin.classList.add('rm-hidden-preload');
             return;
         }
 
@@ -41,7 +41,7 @@
         var initial = name.charAt(0).toUpperCase();
 
         if (desktopActions && desktopLogin) {
-            desktopLogin.style.display = 'none';
+            desktopLogin.classList.add('rm-hidden-preload');
 
             var listingLink = document.createElement('a');
             listingLink.href = 'listing.php';
@@ -80,7 +80,7 @@
         }
 
         if (mobileLogin) {
-            mobileLogin.style.display = 'none';
+            mobileLogin.classList.add('rm-hidden-preload');
         }
     } catch (_) {
         // Ignore storage or DOM errors; navigation.js will hydrate normally after session check.
