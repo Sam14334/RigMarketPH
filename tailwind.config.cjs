@@ -1,5 +1,5 @@
 module.exports = {
-    content: ['./app/**/*.php', './public/*.php', './public/script.js'],
+    content: ['./app/**/*.php', './public/*.php', './public/js/**/*.js'],
     theme: {
         extend: {
             colors: {
