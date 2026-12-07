@@ -126,9 +126,18 @@ export function initOffers() {
     const $older = $('#offers-older');
     const $refresh = $('#offers-refresh');
     const openDialog = offerDialog();
+    const dialog = document.querySelector('#offer-dialog');
     let cursor;
     let inboxRequest;
+    let viewerCheck;
+    let leaving = false;
     let saving = false;
+    let storageAvailable = true;
+    try {
+        window.localStorage.getItem(SESSION_CHANGE_KEY);
+    } catch {
+        storageAvailable = false;
+    }
 
     if (productId !== null || offerId !== null) $('#offers-all').removeClass('hidden');
 
@@ -139,17 +148,43 @@ export function initOffers() {
     }
 
     function hideInbox() {
+        leaving = true;
+        viewerCheck?.abort();
         inboxRequest?.abort();
         inboxRequest = null;
+        if (dialog.open) dialog.close();
+        document.querySelector('#offer-form').reset();
         clearRows();
         $status.text('');
         $error.text('');
     }
 
-    function refreshVisibleInbox() {
-        if (document.hidden || inboxRequest) return;
-        clearRows();
-        void loadOffers();
+    function concealOffers(conceal) {
+        for (const element of [$items[0], dialog]) {
+            element.style.visibility = conceal ? 'hidden' : '';
+            element.inert = conceal;
+        }
+    }
+
+    async function verifyOfferViewer() {
+        if (document.hidden || leaving || viewerCheck) return;
+        if (!storageAvailable) concealOffers(true);
+        const controller = new AbortController();
+        viewerCheck = controller;
+        try {
+            const { user } = await request('session', { cache: 'no-store', signal: controller.signal });
+            if (leaving) return;
+            if (String(user?.id) !== viewer || user.account_status !== 'Active') {
+                hideInbox();
+                window.location.reload();
+                return;
+            }
+            if (!document.hidden) concealOffers(false);
+        } catch {
+            // In browsers without storage events, keep the contents covered until verified.
+        } finally {
+            viewerCheck = null;
+        }
     }
 
     window.addEventListener('storage', event => {
@@ -159,13 +194,16 @@ export function initOffers() {
         }
     });
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) hideInbox();
-        else refreshVisibleInbox();
+        if (document.hidden) {
+            if (!storageAvailable) concealOffers(true);
+        } else {
+            void verifyOfferViewer();
+        }
     });
-    window.addEventListener('focus', refreshVisibleInbox);
+    window.addEventListener('focus', verifyOfferViewer);
     window.addEventListener('pagehide', hideInbox);
     window.addEventListener('pageshow', event => {
-        if (event.persisted) refreshVisibleInbox();
+        if (event.persisted) window.location.reload();
     });
 
     function reportError(error, inbox = false) {
@@ -174,6 +212,7 @@ export function initOffers() {
     }
 
     async function loadOffers(append = false, confirmation = '') {
+        if (leaving) return;
         inboxRequest?.abort();
         const controller = new AbortController();
         inboxRequest = controller;
@@ -187,7 +226,8 @@ export function initOffers() {
             if (offerId !== null) query.offer_id = offerId;
             if (append) query.before_id = cursor;
             const result = await request('offers_inbox', { query, headers: offerHeaders(viewer), signal: controller.signal });
-            if (inboxRequest !== controller || document.hidden) return;
+            if (inboxRequest !== controller) return;
+            if (!document.hidden) concealOffers(false);
             if (!append) $items.empty();
             $items.append(result.data.map(renderOffer));
             cursor = result.next_before_id;
@@ -215,7 +255,7 @@ export function initOffers() {
         $error.text('');
         try {
             const result = await offerMutation(viewer, token, action, { offer_id: offer.id, ...data });
-            if (offerId !== null && action === 'counter_offer') {
+            if (!leaving && offerId !== null && action === 'counter_offer') {
                 offerId = String(result.id);
                 params.set('offer_id', offerId);
                 window.history.replaceState(null, '', '?' + params);

@@ -26,7 +26,7 @@ const PAGE_LOADERS = {
     details: () => import('./pages/details.js?v=20261207-10').then(m => m.initDetails()),
     listing: () => import('./pages/listing-create.js').then(m => m.initListing()),
     'my-listings': () => import('./pages/my-listings.js?v=20261207-1').then(m => m.initMyListings()),
-    offers: () => import('./pages/offers.js?v=20261207-2').then(m => m.initOffers()),
+    offers: () => import('./pages/offers.js?v=20261207-3').then(m => m.initOffers()),
     'edit-listing': () => import('./pages/listing-edit.js').then(m => m.initEditListing()),
     contact: () => import('./pages/contact.js').then(m => m.initContact()),
     chat: () => import('./pages/chat.js?v=20261207-10').then(m => m.initChat()),
