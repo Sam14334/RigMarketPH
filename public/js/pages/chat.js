@@ -328,12 +328,18 @@ export async function initChat() {
                 }
             }
             const timeLabel = formatMessageTime(message.created_at);
+            const $bubble = $('<div class="chat-bubble">')
+                .addClass(message.is_mine ? 'chat-bubble-mine' : 'chat-bubble-peer')
+                .text(message.body);
+            if (Number.isSafeInteger(message.offer_id) && message.offer_id > 0) {
+                $bubble.append($('<a class="chat-offer-link">')
+                    .attr('href', 'offers.php?offer_id=' + message.offer_id)
+                    .text('View offer'));
+            }
             const $row = $('<li class="chat-msg-row">')
                 .addClass(message.is_mine ? 'chat-msg-row-mine' : 'chat-msg-row-peer')
                 .append(
-                    $('<p class="chat-bubble">')
-                        .addClass(message.is_mine ? 'chat-bubble-mine' : 'chat-bubble-peer')
-                        .text(message.body),
+                    $bubble,
                     timeLabel ? $('<time class="chat-msg-time">').attr('datetime', message.created_at).text(timeLabel) : null
                 );
             nodes.push($row);

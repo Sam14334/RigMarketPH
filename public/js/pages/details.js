@@ -20,6 +20,7 @@ import {
     generateProductCard,
 } from '../core/catalog.js';
 import { initReportDialog } from './report.js';
+import { initListingOffer } from './offers.js?v=20261207-2';
 import { getSession, request } from '../core/api.js';
 
 function renderGallery(product) {
@@ -148,6 +149,7 @@ export async function initDetails() {
         return;
     }
     void getSession().then(user => {
+        initListingOffer(product, user);
         if (user?.role === 'admin') return;
 
         const reportButton = document.querySelector('#report-listing-btn');

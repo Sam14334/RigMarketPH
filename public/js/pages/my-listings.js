@@ -97,6 +97,7 @@ export async function initMyListings() {
         return $row.append($('<div class="flex flex-wrap items-center gap-3 text-sm">').append(
             $select,
             $('<a class="text-slate-300 hover:underline">').attr('href', 'details.php?id=' + listing.id).text('View'),
+            $('<a class="text-slate-300 hover:underline">').attr('href', 'offers.php?product_id=' + listing.id).text('Offers'),
             $('<a class="text-brand hover:underline">').attr('href', 'listing.php?edit=' + listing.id).text('Edit'),
             $delete
         ));

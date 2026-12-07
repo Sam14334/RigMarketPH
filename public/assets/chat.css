@@ -725,6 +725,26 @@
     border-radius: 14px 14px 14px 4px;
 }
 
+.chat-offer-link {
+    display: table;
+    margin-top: 0.55rem;
+    padding: 0.3rem 0.65rem;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.chat-offer-link:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.chat-offer-link:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
 .chat-msg-time {
     font-size: 0.72rem;
     line-height: 1.25;

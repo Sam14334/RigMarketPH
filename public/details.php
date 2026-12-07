@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__DIR__) . '/app/layout.php';
+require_once dirname(__DIR__) . '/app/offer_dialog.php';
 $pageTitle = 'Listing Details';
 ?>
 <!DOCTYPE html>
@@ -98,6 +99,14 @@ $pageTitle = 'Listing Details';
                             <i class="fas fa-comment-dots mr-2" aria-hidden="true"></i> Message seller
                         </a>
                     </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button id="make-offer" type="button" class="hidden rounded-lg border border-slate-600 px-4 py-2 font-semibold hover:bg-slate-700">
+                            Make an offer
+                        </button>
+                        <a id="offer-login" href="login.php" class="hidden text-sm text-brand hover:underline">Sign in to make an offer</a>
+                        <a id="listing-offers-link" href="offers.php" class="hidden text-sm text-slate-300 hover:underline">View offers</a>
+                    </div>
+                    <p id="listing-offer-status" class="text-sm text-slate-300" role="status"></p>
                     <button id="report-listing-btn" type="button" class="hidden self-start text-sm text-slate-300 hover:text-white">
                         <i class="fas fa-flag mr-1" aria-hidden="true"></i> Report listing or seller
                     </button>
@@ -147,6 +156,7 @@ $pageTitle = 'Listing Details';
     <?php site_footer(); ?>
 
     <?php marketplace_report_dialog(); ?>
+    <?php marketplace_offer_dialog(); ?>
 
     <!-- scripts -->
     <?php site_scripts(); ?>
