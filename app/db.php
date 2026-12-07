@@ -53,11 +53,23 @@ final class SupabaseNotConfigured extends RuntimeException
 /**
  * @param array<string, int|string> $query
  */
-function supabase_request(string $resource, array $query = [], string $method = 'GET', ?array $body = null): ?array
-{
+function supabase_request(
+    string $resource,
+    array $query = [],
+    string $method = 'GET',
+    ?array $body = null,
+    bool $serverOnly = false,
+    ?int &$responseStatus = null
+): ?array {
+    $responseStatus = null;
     $baseUrl = env('SUPABASE_URL');
-    $privateResources = ['users', 'pending_registrations', 'rpc/issue_registration_code', 'rpc/verify_registration_code'];
-    $isPrivate = in_array($resource, $privateResources, true);
+    $method = strtoupper($method);
+    $privateResources = [
+        'users', 'roles', 'pending_registrations', 'inquiries', 'messages',
+        'rpc/issue_registration_code', 'rpc/verify_registration_code',
+    ];
+    $isPrivate = $serverOnly || in_array($resource, $privateResources, true)
+        || !in_array($method, ['GET', 'HEAD', 'OPTIONS'], true);
     $keySetting = $isPrivate ? 'SUPABASE_SECRET_KEY' : 'SUPABASE_KEY';
     $key = env($keySetting);
     if ($baseUrl === null || $key === null) {
@@ -102,6 +114,9 @@ function supabase_request(string $resource, array $query = [], string $method = 
     curl_setopt_array($request, $options);
     $response = curl_exec($request);
     $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+    if ($response !== false) {
+        $responseStatus = $status;
+    }
 
     if ($response === false || $status < 200 || $status >= 300) {
         if ($isPrivate) {

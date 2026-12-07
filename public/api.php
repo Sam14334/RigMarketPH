@@ -4,6 +4,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/app/db.php';
 require_once dirname(__DIR__) . '/app/data.php';
 require_once dirname(__DIR__) . '/app/forms.php';
+require_once dirname(__DIR__) . '/app/listings.php';
+require_once dirname(__DIR__) . '/app/chat.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -28,6 +30,15 @@ try {
         'product' => product_action(),
         'sign_upload' => sign_upload_action(),
         'create_listing' => create_listing_action(),
+        'my_listings' => my_listings_action(),
+        'owned_listing' => owned_listing_action(),
+        'update_listing' => update_listing_action(),
+        'set_listing_status' => set_listing_status_action(),
+        'delete_listing' => delete_listing_action(),
+        'chat_listing_context' => chat_listing_context_action(),
+        'chat_inbox' => chat_inbox_action(),
+        'chat_thread' => chat_thread_action(),
+        'chat_send' => chat_send_action(),
         'support_data' => support_data_action(),
         'contact' => contact_action(),
         default => api_error('Action not found.', 404),
@@ -59,7 +70,12 @@ function require_post(): void
 function session_action(): never
 {
     header('Cache-Control: private, no-store');
-    json_response(['ok' => true, 'user' => current_user()]);
+    $user = current_user();
+    if (($user['role'] ?? null) === 'admin' && !is_admin($user)) {
+        $user['role'] = 'user';
+    }
+
+    json_response(['ok' => true, 'user' => $user]);
 }
 
 function categories_action(): never
@@ -194,12 +210,13 @@ function create_listing_action(): never
     if (is_string($rawMedia)) {
         $rawMedia = json_decode($rawMedia, true);
     }
-    [$media, $mediaError] = validate_listing_media((int) $user['id'], $rawMedia);
+    $ownerId = (int) $user['id'];
+    [$media, $mediaError] = validate_listing_media($ownerId, $rawMedia);
 
     if ($listing['title'] === '' || $listing['price'] <= 0 || $listing['condition'] === ''
         || $listing['location'] === '' || ($categoryId === '' && $categoryName === '')) {
         if ($media !== []) {
-            rollback_uploaded_media($media);
+            rollback_uploaded_media($ownerId, $media);
         }
         api_error('Please fill in all required fields.', 422);
     }
@@ -210,18 +227,23 @@ function create_listing_action(): never
 
     $categories = find_listing_category($categoryId, $categoryName);
     if ($categories === null) {
-        rollback_uploaded_media($media);
+        rollback_uploaded_media($ownerId, $media);
         api_error('Could not verify the listing category. Please try again.', 502);
     }
     if ($categories === []) {
-        rollback_uploaded_media($media);
+        rollback_uploaded_media($ownerId, $media);
         api_error('Please select a valid listing category.', 422);
     }
 
-    $product = save_listing($user, (int) $categories[0]['id'], $listing, $media);
-    if ($product === null) {
-        rollback_uploaded_media($media);
-        api_error('Failed to save product in database.', 500);
+    $responseStatus = null;
+    $product = save_listing($user, (int) $categories[0]['id'], $listing, $media, $responseStatus);
+    if (empty($product['id'])) {
+        if (in_array($responseStatus, [400, 401, 403, 404, 405, 409, 422], true)) {
+            rollback_uploaded_media($ownerId, $media);
+            api_error('Failed to save product in database.', 500);
+        }
+
+        api_error('Could not confirm the save. Check My Listings before trying again.', 502);
     }
 
     json_response(['ok' => true, 'message' => 'Listing successfully posted!', 'data' => $product]);
@@ -272,20 +294,6 @@ function post_body(): array
     return is_array($body) ? $body : $_POST;
 }
 
-function current_user(): ?array
-{
-    $sessionId = $_COOKIE[session_name()] ?? '';
-    if (!is_string($sessionId) || !preg_match('/^[A-Za-z0-9,-]{1,256}$/D', $sessionId)) {
-        return null;
-    }
-
-    // A navbar request can finish while another page is opening a signup session.
-    session_id($sessionId);
-    session_start(['read_and_close' => true, 'use_cookies' => false, 'use_strict_mode' => true]);
-
-    return $_SESSION['user'] ?? null;
-}
-
 function catalog_categories(): ?array
 {
     return supabase_request('categories', ['select' => 'id,name,slug', 'order' => 'id.asc']);
@@ -293,7 +301,11 @@ function catalog_categories(): ?array
 
 function catalog_products(): ?array
 {
-    $rows = supabase_request('products', ['select' => '*,categories(name),listing_images(media_type)', 'order' => 'id.desc']);
+    $rows = supabase_request('products', [
+        'select' => '*,categories(name),listing_images(media_type)',
+        'deletion_started_at' => 'is.null',
+        'order' => 'id.desc',
+    ]);
 
     return $rows === null ? null : array_map(normalize_product(...), $rows);
 }
@@ -303,6 +315,7 @@ function catalog_product(int $id): ?array
     $rows = supabase_request('products', [
         'id' => 'eq.' . $id,
         'select' => '*,categories(name),listing_images(*)',
+        'deletion_started_at' => 'is.null',
         'limit' => 1,
     ]);
     if ($rows === null || $rows === []) {
@@ -368,11 +381,9 @@ function validate_listing_media(int $userId, mixed $rawMedia): array
         $isPrimary = !empty($item['is_primary']);
 
         if ($mediaType === 'image') {
-            $pattern = '/^' . $userId . '\/[a-f0-9]{32}\.(jpg|png|webp)$/D';
             $bucket = 'listing-images';
             $imageCount++;
         } elseif ($mediaType === 'video') {
-            $pattern = '/^' . $userId . '\/[a-f0-9]{32}\.(mp4|webm)$/D';
             $bucket = 'listing-videos';
             $isPrimary = false;
             $videoCount++;
@@ -380,7 +391,7 @@ function validate_listing_media(int $userId, mixed $rawMedia): array
             return [[], 'Invalid media type.'];
         }
 
-        if (preg_match($pattern, $storagePath) !== 1 || isset($seenPaths[$storagePath])) {
+        if (!listing_media_path_matches($userId, $bucket, $storagePath) || isset($seenPaths[$storagePath])) {
             return [[], 'Invalid or duplicate uploaded media path.'];
         }
         $seenPaths[$storagePath] = true;
@@ -424,21 +435,19 @@ function validate_listing_media(int $userId, mixed $rawMedia): array
 /**
  * @param list<array{bucket: string, storage_path: string}> $media
  */
-function rollback_uploaded_media(array $media): void
+function rollback_uploaded_media(int $ownerId, array $media): void
 {
     $byBucket = [];
     foreach ($media as $item) {
         $byBucket[$item['bucket']][] = $item['storage_path'];
     }
-    foreach ($byBucket as $bucket => $paths) {
-        supabase_storage_delete($bucket, $paths);
-    }
+    delete_unused_listing_objects($ownerId, $byBucket);
 }
 
 /**
  * @param list<array{bucket: string, storage_path: string, image_url: string, media_type: string, is_primary: bool}> $media
  */
-function save_listing(array $user, int $categoryId, array $listing, array $media): ?array
+function save_listing(array $user, int $categoryId, array $listing, array $media, ?int &$responseStatus): ?array
 {
     $coverUrl = null;
     foreach ($media as $item) {
@@ -448,7 +457,7 @@ function save_listing(array $user, int $categoryId, array $listing, array $media
         }
     }
 
-    $product = supabase_insert('products', [
+    $product = [
         'user_id' => (int) $user['id'],
         'title' => $listing['title'],
         'price' => $listing['price'],
@@ -460,18 +469,12 @@ function save_listing(array $user, int $categoryId, array $listing, array $media
         'image' => $coverUrl,
         'seller_name' => $user['name'],
         'date_posted' => date('M d, Y'),
-    ]);
+    ];
 
-    if (empty($product['id'])) {
-        return null;
-    }
-
-    $productId = (int) $product['id'];
     $galleryRows = [];
     $order = 1;
     foreach ($media as $item) {
         $galleryRows[] = [
-            'product_id' => $productId,
             'image_url' => $item['image_url'],
             'storage_path' => $item['storage_path'],
             'media_type' => $item['media_type'],
@@ -481,10 +484,8 @@ function save_listing(array $user, int $categoryId, array $listing, array $media
         ];
     }
 
-    $savedGallery = supabase_request('listing_images', method: 'POST', body: $galleryRows);
-    if ($savedGallery === null) {
-        error_log('RigMarket PH could not save the gallery records for listing ' . $productId);
-    }
-
-    return $product;
+    return supabase_request('rpc/create_listing_with_media', method: 'POST', body: [
+        'p_product' => $product,
+        'p_media' => $galleryRows,
+    ], responseStatus: $responseStatus);
 }
