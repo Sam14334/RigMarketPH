@@ -434,6 +434,7 @@
     flex-direction: column;
     height: 66vh;
     min-height: 410px;
+    scroll-margin-top: 5rem;
 }
 
 @media (min-width: 860px) {

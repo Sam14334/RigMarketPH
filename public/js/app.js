@@ -29,7 +29,7 @@ const PAGE_LOADERS = {
     offers: () => import('./pages/offers.js?v=20261207-3').then(m => m.initOffers()),
     'edit-listing': () => import('./pages/listing-edit.js').then(m => m.initEditListing()),
     contact: () => import('./pages/contact.js').then(m => m.initContact()),
-    chat: () => import('./pages/chat.js?v=20261207-10').then(m => m.initChat()),
+    chat: () => import('./pages/chat.js?v=20261207-11').then(m => m.initChat()),
     login: () => import('./pages/auth.js?v=20261207-2').then(m => m.initAuth()),
     admin: () => import('./pages/admin.js?v=20261207-11').then(m => m.initAdmin()),
 };
