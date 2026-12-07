@@ -64,6 +64,27 @@ $pageTitle = 'Listing Details';
                 <h1 id="detail-title" class="text-3xl md:text-4xl font-bold text-white mb-2 leading-tight"></h1>
                 <p id="detail-price" class="text-3xl font-extrabold text-brand mb-6"></p>
 
+                <section id="listing-offers-panel" aria-labelledby="listing-offers-heading"
+                         class="hidden bg-slate-900 border border-slate-700 rounded-xl p-4 mb-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <h2 id="listing-offers-heading" class="text-lg font-bold text-white">Offers</h2>
+                        <button id="make-offer" type="button"
+                                class="hidden bg-brand hover:bg-brandDark text-white rounded-lg px-4 py-3 font-bold">
+                            Make an offer
+                        </button>
+                        <a id="offer-login" href="login.php"
+                           class="hidden bg-brand hover:bg-brandDark text-white rounded-lg px-4 py-3 font-bold">
+                            Sign in to make an offer
+                        </a>
+                    </div>
+                    <ul id="listing-offers-items" class="space-y-2"></ul>
+                    <p id="listing-offers-preview-status" class="text-sm text-slate-300" role="status"></p>
+                    <p id="listing-offer-status" class="text-sm text-green-300" role="status"></p>
+                    <a id="listing-offers-link" href="offers.php" class="hidden mt-3 inline-block text-sm text-slate-300 underline hover:text-white">
+                        View all offers
+                    </a>
+                </section>
+
                 <div class="mb-6">
                     <h3 class="text-lg font-bold border-b border-slate-700 pb-2 mb-3 text-slate-200">Specifications</h3>
                     <p id="detail-specs" class="text-slate-300 leading-relaxed text-sm mb-4"></p>
@@ -99,14 +120,6 @@ $pageTitle = 'Listing Details';
                             <i class="fas fa-comment-dots mr-2" aria-hidden="true"></i> Message seller
                         </a>
                     </div>
-                    <div class="flex flex-wrap items-center gap-3">
-                        <button id="make-offer" type="button" class="hidden rounded-lg border border-slate-600 px-4 py-2 font-semibold hover:bg-slate-700">
-                            Make an offer
-                        </button>
-                        <a id="offer-login" href="login.php" class="hidden text-sm text-brand hover:underline">Sign in to make an offer</a>
-                        <a id="listing-offers-link" href="offers.php" class="hidden text-sm text-slate-300 hover:underline">View offers</a>
-                    </div>
-                    <p id="listing-offer-status" class="text-sm text-slate-300" role="status"></p>
                     <button id="report-listing-btn" type="button" class="hidden self-start text-sm text-slate-300 hover:text-white">
                         <i class="fas fa-flag mr-1" aria-hidden="true"></i> Report listing or seller
                     </button>

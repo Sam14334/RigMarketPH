@@ -5,6 +5,19 @@ function offerHeaders(viewer) {
     return { 'X-Offer-Viewer': viewer };
 }
 
+function offerStorageAvailable() {
+    try {
+        window.localStorage.getItem(SESSION_CHANGE_KEY);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function formatOfferPrice(amount) {
+    return '₱ ' + Number(amount).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 function offerMutation(viewer, token, action, body) {
     return request(action, {
         method: 'POST',
@@ -76,23 +89,120 @@ export function initListingOffer(product, user) {
     if (!product.user_id) return;
 
     const eligibleListing = product.status === 'Available';
+    const panel = document.querySelector('#listing-offers-panel');
     const login = document.querySelector('#offer-login');
     if (!user) {
-        login.classList.toggle('hidden', !eligibleListing);
+        if (eligibleListing) {
+            panel.classList.remove('hidden');
+            login.classList.remove('hidden');
+        }
         return;
     }
     if (user.account_status !== 'Active') return;
 
+    const owner = Number(user.id) === Number(product.user_id);
+    const viewer = String(user.id);
     const link = document.querySelector('#listing-offers-link');
-    link.href = 'offers.php?product_id=' + product.id;
-    link.classList.remove('hidden');
-
-    if (!eligibleListing || Number(user.id) === Number(product.user_id)) return;
-
-    const openDialog = offerDialog();
+    const items = document.querySelector('#listing-offers-items');
+    const previewStatus = document.querySelector('#listing-offers-preview-status');
     const button = document.querySelector('#make-offer');
     const status = document.querySelector('#listing-offer-status');
-    const viewer = String(user.id);
+    const dialog = document.querySelector('#offer-dialog');
+    let previewRequest;
+    let previewViewerCheck;
+    let invalidated = false;
+
+    link.href = 'offers.php?product_id=' + product.id;
+    link.classList.remove('hidden');
+    panel.classList.remove('hidden');
+
+    function clearPreview() {
+        invalidated = true;
+        previewRequest?.abort();
+        previewViewerCheck?.abort();
+        panel.classList.add('hidden');
+        if (dialog.open) dialog.close();
+        document.querySelector('#offer-form').reset();
+        items.replaceChildren();
+        previewStatus.textContent = '';
+        status.textContent = '';
+    }
+
+    async function loadPreview() {
+        previewRequest?.abort();
+        const controller = new AbortController();
+        previewRequest = controller;
+        previewStatus.textContent = 'Loading offers…';
+        try {
+            const { data } = await request('offers_inbox', {
+                query: { product_id: product.id },
+                headers: offerHeaders(viewer),
+                signal: controller.signal,
+            });
+            if (invalidated || previewRequest !== controller) return;
+            items.replaceChildren(...data.slice(0, 3).map(renderPreviewOffer));
+            previewStatus.textContent = data.length ? '' : 'No offers yet.';
+            if (!owner && data.some(offer => offer.status === 'Pending')) button.classList.add('hidden');
+        } catch (error) {
+            if (invalidated || previewRequest !== controller) return;
+            if (error.status === 401 || error.status === 403) clearPreview();
+            else previewStatus.textContent = 'Recent offers could not be loaded.';
+        }
+    }
+
+    function renderPreviewOffer(offer) {
+        const row = document.createElement('li');
+        const offerLink = document.createElement('a');
+        offerLink.href = 'offers.php?offer_id=' + offer.id;
+        offerLink.className = 'flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-700 px-3 py-2 mt-2 hover:bg-slate-700';
+        const amount = document.createElement('span');
+        amount.className = 'font-bold text-white';
+        amount.textContent = formatOfferPrice(offer.amount);
+        const detail = document.createElement('span');
+        detail.className = 'text-sm text-slate-300 break-words';
+        detail.textContent = owner ? offer.peer_name + ' · ' + offer.status : offer.status;
+        offerLink.append(amount, detail);
+        row.append(offerLink);
+        return row;
+    }
+
+    window.addEventListener('storage', event => {
+        if (event.key === SESSION_CHANGE_KEY) clearPreview();
+    });
+    window.addEventListener('pagehide', clearPreview);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) window.location.reload();
+    });
+    if (!offerStorageAvailable()) {
+        function concealPreview(conceal) {
+            for (const element of [panel, dialog]) {
+                element.style.visibility = conceal ? 'hidden' : '';
+                element.inert = conceal;
+            }
+        }
+        document.addEventListener('visibilitychange', async () => {
+            if (invalidated) return;
+            previewViewerCheck?.abort();
+            concealPreview(true);
+            if (document.hidden) return;
+            const controller = new AbortController();
+            previewViewerCheck = controller;
+            try {
+                const { user: current } = await request('session', { cache: 'no-store', signal: controller.signal });
+                if (invalidated || controller.signal.aborted) return;
+                if (String(current?.id) !== viewer || current.account_status !== 'Active') clearPreview();
+                else concealPreview(false);
+            } catch {
+                // Keep the private preview concealed until the viewer can be verified.
+            } finally {
+                if (previewViewerCheck === controller) previewViewerCheck = null;
+            }
+        });
+    }
+    void loadPreview();
+
+    if (!eligibleListing || owner) return;
+    const openDialog = offerDialog();
     let token;
     button.classList.remove('hidden');
     button.addEventListener('click', () => {
@@ -107,8 +217,11 @@ export function initListingOffer(product, user) {
                     seller_id: product.user_id,
                     ...amount,
                 });
-                status.textContent = 'Offer sent. Check Offers for the seller’s response.';
-                button.classList.add('hidden');
+                if (!invalidated) {
+                    status.textContent = 'Offer sent. Check Offers for the seller’s response.';
+                    button.classList.add('hidden');
+                    void loadPreview();
+                }
                 return link;
             },
         });
@@ -132,12 +245,7 @@ export function initOffers() {
     let viewerCheck;
     let leaving = false;
     let saving = false;
-    let storageAvailable = true;
-    try {
-        window.localStorage.getItem(SESSION_CHANGE_KEY);
-    } catch {
-        storageAvailable = false;
-    }
+    const storageAvailable = offerStorageAvailable();
 
     if (productId !== null || offerId !== null) $('#offers-all').removeClass('hidden');
 
@@ -173,7 +281,7 @@ export function initOffers() {
         viewerCheck = controller;
         try {
             const { user } = await request('session', { cache: 'no-store', signal: controller.signal });
-            if (leaving) return;
+            if (leaving || viewerCheck !== controller) return;
             if (String(user?.id) !== viewer || user.account_status !== 'Active') {
                 hideInbox();
                 window.location.reload();
@@ -183,7 +291,7 @@ export function initOffers() {
         } catch {
             // In browsers without storage events, keep the contents covered until verified.
         } finally {
-            viewerCheck = null;
+            if (viewerCheck === controller) viewerCheck = null;
         }
     }
 
@@ -195,6 +303,8 @@ export function initOffers() {
     });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+            viewerCheck?.abort();
+            viewerCheck = null;
             if (!storageAvailable) concealOffers(true);
         } else {
             void verifyOfferViewer();
@@ -227,7 +337,6 @@ export function initOffers() {
             if (append) query.before_id = cursor;
             const result = await request('offers_inbox', { query, headers: offerHeaders(viewer), signal: controller.signal });
             if (inboxRequest !== controller) return;
-            if (!document.hidden) concealOffers(false);
             if (!append) $items.empty();
             $items.append(result.data.map(renderOffer));
             cursor = result.next_before_id;
@@ -275,7 +384,7 @@ export function initOffers() {
         const title = offer.product_id
             ? $('<a class="hover:underline">').attr('href', 'details.php?id=' + offer.product_id).text(offer.listing_title)
             : $('<span>').text(offer.listing_title);
-        const price = '₱ ' + Number(offer.amount).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const price = formatOfferPrice(offer.amount);
         let status = offer.status;
         if (status === 'Pending') {
             status = !offer.can_negotiate ? 'On hold' : (offer.can_respond ? 'Your response needed' : 'Awaiting response');
@@ -339,7 +448,10 @@ export function initOffers() {
         return $actions.children().length ? $row.append($actions) : $row;
     }
 
-    $refresh.on('click', () => loadOffers());
+    $refresh.on('click', () => {
+        if (!storageAvailable) void verifyOfferViewer();
+        void loadOffers();
+    });
     $older.on('click', () => loadOffers(true));
     return loadOffers();
 }

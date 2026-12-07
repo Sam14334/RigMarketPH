@@ -20,7 +20,7 @@ import {
     generateProductCard,
 } from '../core/catalog.js';
 import { initReportDialog } from './report.js';
-import { initListingOffer } from './offers.js?v=20261207-2';
+import { initListingOffer } from './offers.js?v=20261207-4';
 import { getSession, request } from '../core/api.js';
 
 function renderGallery(product) {
