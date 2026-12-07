@@ -22,6 +22,9 @@ function require_chat_user(string $method): array
     if ($userId === null) {
         chat_error('auth_required', 'You must be logged in to use messages.', 401);
     }
+    if ($method === 'POST' && $user['account_status'] === 'Suspended') {
+        chat_error('account_suspended', 'Your account is suspended and cannot send messages.', 403);
+    }
     // Browser pages can bind requests to the account that opened the document.
     $viewerId = $_SERVER['HTTP_X_CHAT_VIEWER_ID'] ?? null;
     if ($viewerId !== null && chat_integer($viewerId) !== $userId) {
@@ -77,11 +80,19 @@ function chat_body(mixed $body): ?string
 function chat_rpc(string $name, array $arguments): never
 {
     try {
-        $result = supabase_request('rpc/' . $name, method: 'POST', body: $arguments, serverOnly: true);
+        $result = supabase_request(
+            'rpc/' . $name, method: 'POST', body: $arguments, serverOnly: true, responseStatus: $status
+        );
     } catch (SupabaseNotConfigured) {
         chat_error('unavailable', 'Messaging is temporarily unavailable.', 503);
     }
 
+    if ($status === 423) {
+        chat_error('account_suspended', 'Your account is restricted and cannot send messages.', 403);
+    }
+    if ($status === 404) {
+        chat_error('not_found', 'Listing or conversation not found.', 404);
+    }
     if (($result['ok'] ?? null) === true && is_array($result['data'] ?? null)) {
         json_response(['ok' => true, 'data' => $result['data']]);
     }
@@ -97,13 +108,32 @@ function chat_rpc(string $name, array $arguments): never
     chat_error('upstream_error', 'Messaging is temporarily unavailable.', 502);
 }
 
+function require_visible_chat_listing(int $productId): void
+{
+    $rows = supabase_request('products', [
+        'id' => 'eq.' . $productId,
+        'select' => 'id',
+        'deletion_started_at' => 'is.null',
+        'moderated_at' => 'is.null',
+        'limit' => 1,
+    ]);
+    if ($rows === null) {
+        chat_error('unavailable', 'Messaging is temporarily unavailable.', 503);
+    }
+    if ($rows === []) {
+        chat_error('not_found', 'Listing not found.', 404);
+    }
+}
+
 function chat_listing_context_action(): never
 {
     $user = require_chat_user('GET');
 
+    $productId = chat_query_integer('product_id');
+    require_visible_chat_listing($productId);
     chat_rpc('chat_listing_context', [
         'p_actor_id' => (int) $user['id'],
-        'p_product_id' => chat_query_integer('product_id'),
+        'p_product_id' => $productId,
     ]);
 }
 
@@ -174,6 +204,7 @@ function chat_send_action(): never
         if ($productId === null || $expectedSellerId === null) {
             chat_error('invalid_input', 'Invalid listing or seller ID.', 422);
         }
+        require_visible_chat_listing($productId);
     } else {
         $conversationId = chat_uuid($payload->conversation_id);
         if ($conversationId === null || property_exists($payload, 'expected_seller_id')) {

@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/db.php';
+
+final class AccountLookupUnavailable extends RuntimeException
+{
+}
+
 function input_text(array $input, string $name, string $default = ''): string
 {
     $value = $input[$name] ?? $default;
@@ -39,16 +45,44 @@ function current_user(): ?array
         return null;
     }
 
-    $user['role'] ??= 'user';
+    $accounts = supabase_request('users', [
+        'id' => 'eq.' . (int) ($user['id'] ?? 0),
+        'select' => 'account_status,session_version,roles(name)',
+        'limit' => 1,
+    ]);
+    if ($accounts === null) {
+        throw new AccountLookupUnavailable('Could not verify the current account.');
+    }
+    $account = $accounts[0] ?? null;
+    if (!account_session_is_valid($account, (int) ($user['session_version'] ?? 0))) {
+        return null;
+    }
+
+    $user['role'] = $account['roles']['name'] ?? 'user';
+    $user['account_status'] = $account['account_status'];
+    unset($user['session_version']);
 
     return $user;
+}
+
+function account_session_is_valid(?array $account, int $sessionVersion): bool
+{
+    return (int) ($account['session_version'] ?? -1) === $sessionVersion
+        && in_array($account['account_status'] ?? null, ['Active', 'Suspended'], true);
 }
 
 function authenticated_page_token(string $sessionKey): string
 {
     $started = session_status() === PHP_SESSION_ACTIVE || session_start(['use_strict_mode' => true]);
     header('Cache-Control: private, no-store');
-    if (!$started || current_user() === null) {
+    try {
+        $user = $started ? current_user() : null;
+    } catch (AccountLookupUnavailable | SupabaseNotConfigured) {
+        session_write_close();
+        http_response_code(503);
+        render_result('Service Unavailable', 'error', 'Could not verify your account. Please try again.', 'Back to Home', 'index.php');
+    }
+    if ($user === null) {
         if ($started) {
             session_write_close();
         }
@@ -75,14 +109,7 @@ function is_admin(?array $user): bool
         return false;
     }
 
-    // An administrator can lose access while their session is still active.
-    $account = supabase_request('users', [
-        'id' => 'eq.' . $userId,
-        'select' => 'roles(name)',
-        'limit' => 1,
-    ]);
-
-    return ($account[0]['roles']['name'] ?? null) === 'admin';
+    return ($user['account_status'] ?? null) === 'Active';
 }
 
 function require_admin_page(): void
@@ -99,7 +126,7 @@ function require_admin_page(): void
     }
 }
 
-function require_admin_api(): void
+function require_admin_api(): array
 {
     header('Cache-Control: private, no-store');
     $user = current_user();
@@ -109,4 +136,5 @@ function require_admin_api(): void
     if (!is_admin($user)) {
         api_error('Administrator access is required.', 403);
     }
+    return $user;
 }

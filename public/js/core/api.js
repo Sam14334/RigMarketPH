@@ -31,6 +31,7 @@ export async function request(action, { query = {}, ...options } = {}) {
     if (!response.ok || !result.ok) {
         const error = new Error(result.message || 'The request could not be completed.');
         error.status = response.status;
+        error.code = result.code;
         throw error;
     }
 

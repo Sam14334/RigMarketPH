@@ -57,7 +57,7 @@ function require_listing_id(array $input): int
 
 function owned_listing_filter(int $id, int $ownerId): array
 {
-    return ['id' => 'eq.' . $id, 'user_id' => 'eq.' . $ownerId];
+    return ['id' => 'eq.' . $id, 'user_id' => 'eq.' . $ownerId, 'moderated_at' => 'is.null'];
 }
 
 function require_listing_result(?array $rows, string $failure): array
@@ -82,7 +82,7 @@ function my_listings_action(): never
 
     $rows = supabase_request('products', [
         'user_id' => 'eq.' . (int) $user['id'],
-        'select' => 'id,title,price,image,status,deletion_started_at',
+        'select' => 'id,title,price,image,status,deletion_started_at,moderated_at',
         'order' => 'id.desc',
         'limit' => MY_LISTINGS_PAGE_SIZE + 1,
         'offset' => ($page - 1) * MY_LISTINGS_PAGE_SIZE,

@@ -1,94 +1,43 @@
-/**
- * @file public/js/pages/admin.js
- * @job Admin Dashboard UI controller (KPIs, Reports & Support Queue, User Management, Listings Moderation)
- * @dedicated-to `public/admin.php` (`body[data-page="admin"]`)
- *
- * Manages (Frontend UI/UX Preview — ready for backend API wiring):
- * - Operational KPI summary cards (`FR-19` / `UC-10`) with click-to-jump tab routing
- * - Sliding tab pill indicator across `Reports & Tickets`, `Users`, and `Listings` (`FR-15`)
- * - Report review modal & Admin Flow decisions: Dismiss, Remove Listing, Warn/Suspend User, Ban (`FR-16`, `FR-18`, `UC-08`)
- * - Animated Contact Support ticket status dropdowns (`Open`, `In Progress`, `Resolved`)
- * - User search, filtering, account inspection modal, and Suspend / Ban / Restore actions (`FR-17`, `UC-09`)
- * - Listing moderation table with destructive confirmation modal (`FR-18`)
- */
+/** Admin moderation screens for users, listings, and reports. */
 
-import { escapeHtml } from '../core/api.js';
+import { escapeHtml, request } from '../core/api.js';
 import { formatPrice } from '../core/catalog.js';
 
-function createInitialState() {
+const decisions = {
+    dismiss: 'Dismiss report',
+    remove_listing: 'Remove listing',
+    restore_listing: 'Restore listing',
+    warn_user: 'Record warning',
+    suspend_user: 'Suspend user',
+    ban_user: 'Ban account',
+    restore_user: 'Restore account',
+};
+
+function formatDate(value) {
+    return value ? new Date(value).toLocaleString() : '';
+}
+
+function prepareModerationData(data) {
     return {
-        users: [
-            { id: 1, name: 'Samia Cruz', email: 'samia@rigmarket.ph', role: 'Admin', status: 'Active', joined: 'Jan 12, 2026', warnings: 0, note: '' },
-            { id: 2, name: 'Nayan Reyes', email: 'nayan@rigmarket.ph', role: 'Admin', status: 'Active', joined: 'Jan 14, 2026', warnings: 0, note: '' },
-            { id: 3, name: 'James Earl', email: 'james.earl@gmail.com', role: 'User', status: 'Active', joined: 'Mar 04, 2026', warnings: 0, note: '' },
-            { id: 4, name: 'Carlo Bautista', email: 'carlo.builds@gmail.com', role: 'User', status: 'Active', joined: 'Apr 19, 2026', warnings: 1, note: 'Reminder issued for duplicate keyboard listing.' },
-            { id: 5, name: 'Marco De Leon', email: 'marco.techph@yahoo.com', role: 'User', status: 'Suspended', joined: 'Jun 08, 2026', warnings: 2, note: '7-day suspension for meetup no-show report.' },
-            { id: 6, name: 'Kev_GPUDeals', email: 'kevdeals99@outlook.com', role: 'User', status: 'Banned', joined: 'Aug 21, 2026', warnings: 3, note: 'Permanent ban for counterfeit GPU photos.' },
-        ],
-        listings: [
-            { id: 101, userId: 3, title: 'ASUS Dual RTX 3060 Ti OC 8GB GDDR6', category: 'Graphics Cards (GPU)', location: 'Quezon City', seller: 'James Earl', price: 15500, status: 'Available', image: 'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=200&q=80' },
-            { id: 102, userId: 3, title: 'AMD Ryzen 7 5700X3D (Tray + Cooler)', category: 'Processors', location: 'Makati City', seller: 'James Earl', price: 11200, status: 'Reserved', image: 'https://images.unsplash.com/photo-1555617981-dac3880eac6e?auto=format&fit=crop&w=200&q=80' },
-            { id: 103, userId: 4, title: 'Wooting 60HE Mechanical Keyboard', category: 'Peripherals', location: 'Pasig City', seller: 'Carlo Bautista', price: 10500, status: 'Available', image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=200&q=80' },
-            { id: 104, userId: 4, title: 'Nvidia RTX 2060 Super 8GB', category: 'Graphics Cards (GPU)', location: 'Biñan, Laguna', seller: 'Carlo Bautista', price: 9500, status: 'Sold', image: 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=200&q=80' },
-            { id: 105, userId: 5, title: 'LG UltraGear 27GP850 27" 1440p 165Hz', category: 'Monitors', location: 'Manila', seller: 'Marco De Leon', price: 13000, status: 'Available', image: 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&w=200&q=80' },
-            { id: 106, userId: 6, title: 'Sealed RTX 4090 Founders (Rush Sale)', category: 'Graphics Cards (GPU)', location: 'Cavite', seller: 'Kev_GPUDeals', price: 24000, status: 'Sold', image: 'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=200&q=80' },
-        ],
-        reports: [
-            {
-                id: 'RPT-204',
-                kind: 'listing_report',
-                status: 'Open',
-                category: 'Misleading Price or Description',
-                reporter: 'Miguel Tan',
-                reporterEmail: 'miguel.tan@gmail.com',
-                date: 'Dec 07, 2026',
-                message: 'Listing claims unit is brand new sealed, but seller admitted in chat that the monitor was used for 8 months with minor stand scratches.',
-                targetListingId: 105,
-                targetUserId: 5,
-                decisionNote: '',
-            },
-            {
-                id: 'RPT-203',
-                kind: 'user_report',
-                status: 'Open',
-                category: 'Suspicious Seller or Phishing',
-                reporter: 'Trisha Villanueva',
-                reporterEmail: 'trisha.v@yahoo.com',
-                date: 'Dec 06, 2026',
-                message: 'Seller pushed to move off-platform immediately and asked for full GCash downpayment before sending any timestamped GPU benchmark video.',
-                targetListingId: null,
-                targetUserId: 4,
-                decisionNote: '',
-            },
-            {
-                id: 'TKT-402',
-                kind: 'support_ticket',
-                status: 'In Progress',
-                category: 'Account & Security',
-                issue: 'Cannot Log In or Reset Password',
-                reporter: 'Paolo Reyes',
-                reporterEmail: 'paolo.reyes@gmail.com',
-                date: 'Dec 05, 2026',
-                message: 'My email verification code took several minutes to arrive and expired before I could enter it. Requesting help confirming my account.',
-                targetListingId: null,
-                targetUserId: null,
-                decisionNote: '',
-            },
-            {
-                id: 'TKT-401',
-                kind: 'support_ticket',
-                status: 'Resolved',
-                category: 'General Inquiry / Feedback',
-                issue: 'Feature Suggestion',
-                reporter: 'Jerome Dizon',
-                reporterEmail: 'jdizon@pup.edu.ph',
-                date: 'Dec 02, 2026',
-                message: 'Love the new city dropdown! Would be great to also filter motherboards by AM4 / AM5 socket in the future.',
-                targetListingId: null,
-                targetUserId: null,
-                decisionNote: '',
-            },
-        ],
+        users: data.users.map(user => ({
+            ...user,
+            joined: formatDate(user.joined),
+            role: user.role === 'admin' ? 'Admin' : 'User',
+        })),
+        listings: data.listings.map(listing => ({
+            ...listing,
+            status: listing.hidden ? 'Hidden' : listing.status,
+            seller: listing.seller || 'Unknown seller',
+        })),
+        reports: data.reports.map(report => ({
+            ...report,
+            id: String(report.id),
+            status: !report.decision ? 'Open' : report.decision === 'dismiss' ? 'Dismissed' : 'Resolved',
+            date: formatDate(report.date),
+            category: report.targetLabel,
+            targetListingId: report.kind === 'listing_report' ? report.targetId : null,
+            targetUserId: report.kind === 'user_report' ? report.targetId : null,
+        })),
     };
 }
 
@@ -100,7 +49,7 @@ function statusBadgeHtml(status) {
         Suspended: 'adm-badge-amber',
         Reserved: 'adm-badge-amber',
         Open: 'adm-badge-amber',
-        'In Progress': 'adm-badge-sky',
+        Hidden: 'adm-badge-slate',
         Banned: 'adm-badge-red',
         Sold: 'adm-badge-red',
         Dismissed: 'adm-badge-slate',
@@ -111,16 +60,16 @@ function statusBadgeHtml(status) {
 
 function reportKindLabel(kind) {
     if (kind === 'listing_report') return { text: 'Listing Report', cls: 'adm-badge-brand', icon: 'fa-tag' };
-    if (kind === 'user_report') return { text: 'User Report', cls: 'adm-badge-amber', icon: 'fa-user-xmark' };
-    return { text: 'Support Ticket', cls: 'adm-badge-sky', icon: 'fa-envelope' };
+    return { text: 'User Report', cls: 'adm-badge-amber', icon: 'fa-user-xmark' };
 }
 
 /**
  * Initializes the Admin Dashboard UI on `public/admin.php`.
  */
 export function initAdmin() {
-    let state = createInitialState();
-    let activeTab = 'reports';
+    let state = { users: [], listings: [], reports: [] };
+    let actionPending = false;
+    let dataCurrent = false;
     let reportStatusFilter = 'All';
     let reportSearch = '';
     let userStatusFilter = 'All';
@@ -158,12 +107,6 @@ export function initAdmin() {
         }
     }
 
-    function closeAllTicketDropdowns() {
-        $('.adm-select-menu').removeClass('adm-select-menu-open');
-        $('.adm-select-btn').removeClass('adm-select-open').attr('aria-expanded', 'false');
-        $('.adm-select-btn [data-select-arrow]').removeClass('rotate-180 text-brand');
-    }
-
     function positionTabPill(animate = true) {
         const $activeBtn = $tabBar.find('.adm-tab-btn.adm-tab-active');
         if (!$activeBtn.length || !$tabPill.length) return;
@@ -179,8 +122,6 @@ export function initAdmin() {
     }
 
     function setActiveTab(tabName) {
-        activeTab = tabName;
-        closeAllTicketDropdowns();
         $('.adm-tab-btn').removeClass('adm-tab-active').attr('aria-selected', 'false');
         const $targetBtn = $(`.adm-tab-btn[data-adm-tab="${tabName}"]`).addClass('adm-tab-active').attr('aria-selected', 'true');
         positionTabPill(true);
@@ -192,26 +133,51 @@ export function initAdmin() {
         if ($targetBtn.length) $targetBtn[0].scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
     }
 
-    function updateKpis() {
-        const totalUsers = state.users.length;
-        const restrictedUsers = state.users.filter(u => u.status === 'Suspended' || u.status === 'Banned').length;
-        const activeListings = state.listings.filter(l => l.status === 'Available' || l.status === 'Reserved').length;
-        const reservedListings = state.listings.filter(l => l.status === 'Reserved').length;
-        const soldListings = state.listings.filter(l => l.status === 'Sold').length;
-        const openReports = state.reports.filter(r => r.status === 'Open' || r.status === 'In Progress').length;
-        const pendingReportsOnly = state.reports.filter(r => r.status === 'Open').length;
+    async function refreshModerationData() {
+        dataCurrent = false;
+        const $refresh = $('#adm-refresh').prop('disabled', true);
+        const $status = $('#adm-load-status').text('Loading moderation records…');
+        try {
+            const { data } = await request('admin_moderation_data');
+            state = prepareModerationData(data);
+            dataCurrent = true;
+            renderAll();
+            $status.text('');
+            return true;
+        } catch (error) {
+            $('#adm-summary dd').text('—');
+            $status.text(error.message + ' Use Refresh to reload the workspace.');
+            return false;
+        } finally {
+            $refresh.prop('disabled', false);
+        }
+    }
 
-        $('#adm-kpi-users').text(totalUsers);
-        $('#adm-kpi-users-sub').text(restrictedUsers ? `${restrictedUsers} suspended or banned` : 'All accounts in good standing');
-        $('#adm-kpi-active').text(activeListings);
-        $('#adm-kpi-active-sub').text(`${reservedListings} currently reserved`);
-        $('#adm-kpi-sold').text(soldListings);
-        $('#adm-kpi-open-reports').text(openReports);
-        $('#adm-kpi-reports-sub').text(pendingReportsOnly ? `${pendingReportsOnly} new open` : 'Queue up to date');
-
-        $('#adm-count-reports').text(openReports);
-        $('#adm-count-users').text(totalUsers);
-        $('#adm-count-listings').text(state.listings.length);
+    async function saveModeration(decision, target, note = '') {
+        if (actionPending || !dataCurrent) return false;
+        actionPending = true;
+        const $error = $(target.report_id ? '#adm-report-error' : '#adm-confirm-error').empty();
+        const $buttons = $('#adm-confirm-submit, .adm-report-decision-btn, #adm-refresh').prop('disabled', true);
+        try {
+            await request('apply_moderation_action', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': document.body.dataset.adminCsrf,
+                },
+                body: JSON.stringify({ ...target, decision, note }),
+            });
+            const refreshed = await refreshModerationData();
+            showToast(refreshed ? 'Moderation action saved.' : 'Action saved. Refresh to see the updated records.', refreshed ? 'success' : 'warning');
+            return true;
+        } catch (error) {
+            if (error.status === 409) await refreshModerationData();
+            $error.text(error.message);
+            return false;
+        } finally {
+            actionPending = false;
+            $buttons.prop('disabled', false);
+        }
     }
 
     function renderReports() {
@@ -221,7 +187,6 @@ export function initAdmin() {
             const matchesText = !q
                 || r.id.toLowerCase().includes(q)
                 || r.category.toLowerCase().includes(q)
-                || (r.issue || '').toLowerCase().includes(q)
                 || r.reporter.toLowerCase().includes(q)
                 || r.message.toLowerCase().includes(q);
             return matchesStatus && matchesText;
@@ -232,7 +197,7 @@ export function initAdmin() {
             $list.html(`
                 <div class="adm-empty-state">
                     <i class="fas fa-check-circle text-3xl text-emerald-400/80 mb-2 block" aria-hidden="true"></i>
-                    <p class="text-base font-bold text-slate-200">No reports or tickets in this view</p>
+                    <p class="text-base font-bold text-slate-200">No reports in this view</p>
                     <p class="text-xs text-slate-400 mt-1">Switch status filters or clear your search query to view other items.</p>
                 </div>
             `);
@@ -271,39 +236,13 @@ export function initAdmin() {
                 `;
             }
 
-            let actionsHtml = '';
-            if (r.kind === 'support_ticket') {
-                const ticketStatuses = ['Open', 'In Progress', 'Resolved'];
-                actionsHtml = `
-                    <div class="adm-select-wrap" data-ticket-dropdown="${escapeHtml(r.id)}">
-                        <button type="button" class="adm-select-btn" aria-haspopup="listbox" aria-expanded="false">
-                            <span>${escapeHtml(r.status)}</span>
-                            <i class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200" data-select-arrow aria-hidden="true"></i>
-                        </button>
-                        <div class="adm-select-menu" role="listbox">
-                            ${ticketStatuses.map(st => `
-                                <div class="adm-select-opt" role="option" data-ticket-id="${escapeHtml(r.id)}" data-ticket-status="${escapeHtml(st)}">
-                                    <span>${escapeHtml(st)}</span>
-                                    ${st === r.status ? '<i class="fas fa-check text-xs text-brand" aria-hidden="true"></i>' : ''}
-                                </div>
-                            `).join('')}
-                        </div>
-                    </div>
-                `;
-            } else {
-                const isClosed = r.status === 'Resolved' || r.status === 'Dismissed';
-                actionsHtml = `
-                    <button type="button" class="adm-btn ${isClosed ? 'adm-btn-neutral' : 'adm-btn-brand'} adm-review-report-btn" data-report-id="${escapeHtml(r.id)}">
-                        <i class="fas fa-gavel text-xs" aria-hidden="true"></i>
-                        <span>${isClosed ? 'View Record' : 'Review & Decide'}</span>
-                    </button>
-                    ${!isClosed ? `
-                        <button type="button" class="adm-btn adm-btn-neutral adm-quick-dismiss-btn" data-report-id="${escapeHtml(r.id)}">
-                            <span>Dismiss</span>
-                        </button>
-                    ` : ''}
-                `;
-            }
+            const isClosed = Boolean(r.decision);
+            const actionsHtml = `
+                <button type="button" class="adm-btn ${isClosed ? 'adm-btn-neutral' : 'adm-btn-brand'} adm-review-report-btn" data-report-id="${escapeHtml(r.id)}">
+                    <i class="fas fa-gavel text-xs" aria-hidden="true"></i>
+                    <span>${isClosed ? 'View Record' : 'Review & Decide'}</span>
+                </button>
+            `;
 
             return `
                 <article class="adm-report-card">
@@ -314,10 +253,10 @@ export function initAdmin() {
                             <span class="adm-badge ${kindMeta.cls}"><i class="fas ${kindMeta.icon} text-[10px]" aria-hidden="true"></i>${escapeHtml(kindMeta.text)}</span>
                             <span class="text-xs text-slate-400">&bull; ${escapeHtml(r.date)}</span>
                         </div>
-                        <h3 class="text-sm font-bold text-white mb-1">${escapeHtml(r.category)}${r.issue ? ` &mdash; <span class="text-slate-300 font-medium">${escapeHtml(r.issue)}</span>` : ''}</h3>
+                        <h3 class="text-sm font-bold text-white mb-1">${escapeHtml(r.category)}</h3>
                         <p class="text-sm text-slate-300 leading-relaxed">${escapeHtml(r.message)}</p>
                         ${targetChipHtml}
-                        ${r.decisionNote ? `<p class="text-xs text-emerald-300 mt-2"><i class="fas fa-note-sticky mr-1" aria-hidden="true"></i>Decision: ${escapeHtml(r.decisionNote)}</p>` : ''}
+                        ${r.decision ? `<p class="text-xs text-emerald-300 mt-2">Decision: ${escapeHtml(decisions[r.decision])}</p>` : ''}
                         <p class="text-xs text-slate-400 mt-2">Submitted by <span class="text-slate-200 font-medium">${escapeHtml(r.reporter)}</span> (${escapeHtml(r.reporterEmail)})</p>
                     </div>
                     <div class="adm-card-actions">${actionsHtml}</div>
@@ -415,11 +354,11 @@ export function initAdmin() {
             <tr>
                 <td>
                     <div class="flex items-center gap-3">
-                        <div class="w-11 h-11 rounded-lg bg-slate-700 overflow-hidden flex items-center justify-center flex-shrink-0">
-                            <img src="${escapeHtml(l.image)}" alt="" class="w-full h-full object-cover" onerror="this.style.display='none';">
+                        <div class="adm-listing-thumb">
+                            <img src="${escapeHtml(l.image)}" alt="" width="44" height="44" onerror="this.style.display='none';">
                         </div>
                         <div class="min-w-0">
-                            <a href="details.php?id=${l.id}" class="font-semibold text-white hover:text-brand transition-colors block truncate max-w-xs" title="${escapeHtml(l.title)}">${escapeHtml(l.title)}</a>
+                            <a href="details.php?id=${l.id}&amp;moderation=1" class="font-semibold text-white hover:text-brand block truncate max-w-xs">${escapeHtml(l.title)}</a>
                             <span class="text-xs text-slate-400">${escapeHtml(l.category)} &bull; ${escapeHtml(l.location)}</span>
                         </div>
                     </div>
@@ -428,8 +367,8 @@ export function initAdmin() {
                 <td class="font-bold text-white adm-tabular">${escapeHtml(formatPrice(l.price))}</td>
                 <td>${statusBadgeHtml(l.status)}</td>
                 <td class="text-right">
-                    <button type="button" class="adm-btn adm-btn-danger adm-remove-listing-btn" data-listing-id="${l.id}">
-                        <i class="fas fa-trash-alt text-xs" aria-hidden="true"></i><span>Remove</span>
+                    <button type="button" class="adm-btn ${l.hidden ? 'adm-btn-success' : 'adm-btn-danger'} adm-moderate-listing-btn" data-listing-id="${l.id}">
+                        <span>${l.hidden ? 'Restore' : 'Remove'}</span>
                     </button>
                 </td>
             </tr>
@@ -437,13 +376,25 @@ export function initAdmin() {
     }
 
     function renderAll() {
-        updateKpis();
+        const openReports = state.reports.filter(report => report.status === 'Open').length;
+        const activeListings = state.listings.filter(listing =>
+            listing.status === 'Available' || listing.status === 'Reserved'
+        ).length;
+
+        $('#adm-summary-users').text(state.users.length.toLocaleString());
+        $('#adm-summary-active').text(activeListings.toLocaleString());
+        $('#adm-summary-reports').text(openReports.toLocaleString());
+
+        $('#adm-count-reports').text(openReports);
+        $('#adm-count-users').text(state.users.length);
+        $('#adm-count-listings').text(state.listings.length);
         renderReports();
         renderUsers();
         renderListings();
     }
 
     function openConfirmModal({ heading, message, confirmLabel, confirmClass = 'adm-btn-danger', onConfirm }) {
+        $('#adm-confirm-error').empty();
         $('#adm-confirm-heading').text(heading);
         $('#adm-confirm-message').text(message);
         $('#adm-confirm-submit').attr('class', `adm-btn ${confirmClass}`).text(confirmLabel);
@@ -506,7 +457,7 @@ export function initAdmin() {
             if (user.status !== 'Active') {
                 footerHtml = `<button type="button" class="adm-btn adm-btn-success adm-modal-user-action" data-user-id="${user.id}" data-action="Active">Restore Account</button>` + footerHtml;
             }
-            if (user.status !== 'Suspended') {
+            if (user.status === 'Active') {
                 footerHtml = `<button type="button" class="adm-btn adm-btn-amber adm-modal-user-action" data-user-id="${user.id}" data-action="Suspended">Suspend User</button>` + footerHtml;
             }
             if (user.status !== 'Banned') {
@@ -523,6 +474,7 @@ export function initAdmin() {
         const targetListing = report.targetListingId ? state.listings.find(l => l.id === report.targetListingId) : null;
         const targetUser = report.targetUserId ? state.users.find(u => u.id === report.targetUserId) : null;
 
+        $('#adm-report-error').empty();
         $('#adm-report-modal-title').text(`Review ${report.id}`);
         $('#adm-report-modal-body').html(`
             <div class="flex flex-wrap items-center gap-2">
@@ -538,9 +490,9 @@ export function initAdmin() {
                 <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
                     <span class="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Reported Listing</span>
                     <div class="flex items-center gap-3">
-                        <img src="${escapeHtml(targetListing.image)}" alt="" class="w-11 h-11 rounded-lg object-cover bg-slate-700" onerror="this.style.display='none';">
+                        <img src="${escapeHtml(targetListing.image)}" alt="" class="adm-target-thumb" width="32" height="32" onerror="this.style.display='none';">
                         <div>
-                            <p class="text-sm font-bold text-white">${escapeHtml(targetListing.title)}</p>
+                            <a href="details.php?id=${targetListing.id}&amp;moderation=1" class="text-sm font-bold text-white hover:text-brand">${escapeHtml(targetListing.title)}</a>
                             <p class="text-xs text-slate-400">Seller: ${escapeHtml(targetListing.seller)} &bull; ${escapeHtml(formatPrice(targetListing.price))}</p>
                         </div>
                     </div>
@@ -555,46 +507,39 @@ export function initAdmin() {
                     ${statusBadgeHtml(targetUser.status)}
                 </div>
             ` : ''}
-            <div>
-                <label for="adm-report-decision-note" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Decision Note (Optional)</label>
-                <textarea id="adm-report-decision-note" class="adm-textarea" placeholder="Record why this report was dismissed or acted upon…">${escapeHtml(report.decisionNote || '')}</textarea>
-            </div>
+            ${report.decision ? `
+                <div class="p-3 rounded-lg bg-slate-900 border border-slate-700 text-sm">
+                    <p>${escapeHtml(decisions[report.decision])} by ${escapeHtml(report.decidedBy)} on ${escapeHtml(formatDate(report.decidedAt))}</p>
+                    <p class="text-slate-400">${escapeHtml(report.decisionNote)}</p>
+                </div>
+            ` : `
+                <div>
+                    <label for="adm-report-decision-note" class="block text-xs font-bold text-slate-400 mb-1.5">Decision note (optional)</label>
+                    <textarea id="adm-report-decision-note" maxlength="1000" class="adm-textarea"></textarea>
+                </div>
+            `}
         `);
 
-        const buttons = [
-            `<button type="button" class="adm-btn adm-btn-neutral adm-report-decision-btn" data-report-id="${escapeHtml(report.id)}" data-decision="dismiss">Dismiss Report</button>`,
-        ];
-        if (targetListing) {
-            buttons.push(`<button type="button" class="adm-btn adm-btn-danger adm-report-decision-btn" data-report-id="${escapeHtml(report.id)}" data-decision="remove_listing">Remove Listing</button>`);
+        const actions = [];
+        if (!report.decision) {
+            actions.push('dismiss');
+            if (targetListing) actions.push('remove_listing');
+            if (targetUser && targetUser.role !== 'Admin') {
+                actions.push('warn_user');
+                if (targetUser.status === 'Active') actions.push('suspend_user');
+                if (targetUser.status !== 'Banned') actions.push('ban_user');
+            }
         }
-        if (targetUser && targetUser.role !== 'Admin') {
-            buttons.push(`<button type="button" class="adm-btn adm-btn-amber adm-report-decision-btn" data-report-id="${escapeHtml(report.id)}" data-decision="suspend_user">Warn / Suspend User</button>`);
-            buttons.push(`<button type="button" class="adm-btn adm-btn-danger adm-report-decision-btn" data-report-id="${escapeHtml(report.id)}" data-decision="ban_user">Ban Account</button>`);
-        }
-        $('#adm-report-modal-footer').html(buttons.join(''));
+        $('#adm-report-modal-footer').html(actions.map(decision => `
+            <button type="button" class="adm-btn adm-btn-neutral adm-report-decision-btn"
+                data-report-id="${escapeHtml(report.id)}" data-decision="${decision}">${decisions[decision]}</button>
+        `).join('') + '<button type="button" data-close-modal="adm-report-modal" class="adm-btn adm-btn-neutral">Close</button>');
         openModal('adm-report-modal');
     }
 
     // Bind events
     $('.adm-tab-btn').on('click', function () {
         setActiveTab($(this).attr('data-adm-tab'));
-    });
-
-    $('.adm-kpi-card').on('click', function () {
-        const tab = $(this).attr('data-jump-tab');
-        const filter = $(this).attr('data-jump-filter');
-        if (tab) setActiveTab(tab);
-        if (tab === 'listings' && filter) {
-            listingStatusFilter = filter;
-            $('#adm-listing-status-filters .adm-pill-btn').removeClass('adm-pill-active');
-            $(`#adm-listing-status-filters .adm-pill-btn[data-listing-status="${filter}"]`).addClass('adm-pill-active');
-            renderListings();
-        } else if (tab === 'reports' && filter) {
-            reportStatusFilter = filter;
-            $('#adm-report-status-filters .adm-pill-btn').removeClass('adm-pill-active');
-            $(`#adm-report-status-filters .adm-pill-btn[data-report-status="${filter}"]`).addClass('adm-pill-active');
-            renderReports();
-        }
     });
 
     $('#adm-report-status-filters').on('click', '.adm-pill-btn', function () {
@@ -630,172 +575,74 @@ export function initAdmin() {
         renderListings();
     });
 
-    // Animated ticket status dropdown
-    $('#adm-reports-list').on('click', '.adm-select-btn', function (e) {
-        e.stopPropagation();
-        const $wrap = $(this).closest('.adm-select-wrap');
-        const $menu = $wrap.find('.adm-select-menu');
-        const wasOpen = $menu.hasClass('adm-select-menu-open');
-        closeAllTicketDropdowns();
-        if (!wasOpen) {
-            $menu.addClass('adm-select-menu-open');
-            $(this).addClass('adm-select-open').attr('aria-expanded', 'true');
-            $(this).find('[data-select-arrow]').addClass('rotate-180 text-brand');
-        }
-    });
-
-    $('#adm-reports-list').on('click', '.adm-select-opt', function (e) {
-        e.stopPropagation();
-        const id = $(this).attr('data-ticket-id');
-        const nextStatus = $(this).attr('data-ticket-status');
-        const ticket = state.reports.find(r => r.id === id);
-        closeAllTicketDropdowns();
-        if (!ticket || ticket.status === nextStatus) return;
-        ticket.status = nextStatus;
-        renderAll();
-        showToast(`Support ticket ${ticket.id} marked as ${nextStatus}.`, 'success');
-    });
-
-    // Report review & quick dismiss
     $('#adm-reports-list').on('click', '.adm-review-report-btn', function () {
-        openReportModal($(this).attr('data-report-id'));
+        openReportModal(this.dataset.reportId);
     });
 
-    $('#adm-reports-list').on('click', '.adm-quick-dismiss-btn', function () {
-        const id = $(this).attr('data-report-id');
-        const report = state.reports.find(r => r.id === id);
-        if (!report) return;
-        report.status = 'Dismissed';
-        report.decisionNote = 'Dismissed after review.';
-        renderAll();
-        showToast(`Report ${report.id} dismissed.`, 'warning');
-    });
-
-    $('#adm-report-modal-footer').on('click', '.adm-report-decision-btn', function () {
-        const id = $(this).attr('data-report-id');
-        const decision = $(this).attr('data-decision');
-        const note = ($('#adm-report-decision-note').val() || '').trim();
-        const report = state.reports.find(r => r.id === id);
-        if (!report) return;
-
-        if (decision === 'dismiss') {
-            report.status = 'Dismissed';
-            report.decisionNote = note || 'Dismissed — no policy violation found.';
+    $('#adm-report-modal-footer').on('click', '.adm-report-decision-btn', async function () {
+        const note = $('#adm-report-decision-note').val().trim();
+        if (await saveModeration(this.dataset.decision, { report_id: this.dataset.reportId }, note)) {
             closeModal('adm-report-modal');
-            renderAll();
-            showToast(`Report ${report.id} dismissed.`, 'warning');
-            return;
-        }
-
-        if (decision === 'remove_listing' && report.targetListingId) {
-            const target = state.listings.find(l => l.id === report.targetListingId);
-            state.listings = state.listings.filter(l => l.id !== report.targetListingId);
-            report.status = 'Resolved';
-            report.decisionNote = note || `Removed listing "${target?.title || '#' + report.targetListingId}".`;
-            closeModal('adm-report-modal');
-            renderAll();
-            showToast(`Removed reported listing and resolved ${report.id}.`, 'danger');
-            return;
-        }
-
-        if ((decision === 'suspend_user' || decision === 'ban_user') && report.targetUserId) {
-            const user = state.users.find(u => u.id === report.targetUserId);
-            if (user && user.role !== 'Admin') {
-                user.status = decision === 'ban_user' ? 'Banned' : 'Suspended';
-                user.warnings += 1;
-                user.note = note || `Actioned via report ${report.id}.`;
-                report.status = 'Resolved';
-                report.decisionNote = note || `${user.name} marked as ${user.status}.`;
-                closeModal('adm-report-modal');
-                renderAll();
-                showToast(`${user.name} is now ${user.status} (${report.id} resolved).`, decision === 'ban_user' ? 'danger' : 'warning');
-            }
         }
     });
 
-    // Users table & inspector actions
     $('#adm-users-tbody').on('click', '.adm-inspect-user-btn', function () {
-        openUserInspector(Number($(this).attr('data-user-id')));
+        openUserInspector(Number(this.dataset.userId));
     });
 
-    $('#adm-users-tbody').on('click', '.adm-suspend-user-btn', function () {
-        const user = state.users.find(u => u.id === Number($(this).attr('data-user-id')));
+    function confirmUserAction(userId, decision) {
+        const user = state.users.find(item => item.id === userId);
         if (!user) return;
+        const messages = {
+            suspend_user: 'This account will be unable to post listings or send messages until restored.',
+            ban_user: 'This account will be signed out and unable to sign in until restored.',
+            restore_user: 'This account will be allowed to use the marketplace again.',
+        };
         openConfirmModal({
-            heading: `Suspend ${user.name}?`,
-            message: 'Suspending this account temporarily restricts posting listings and messaging until an admin restores access.',
-            confirmLabel: 'Suspend User',
-            confirmClass: 'adm-btn-amber',
-            onConfirm: reason => {
-                user.status = 'Suspended';
-                user.warnings += 1;
-                if (reason) user.note = reason;
-                renderAll();
-                showToast(`${user.name} has been suspended.`, 'warning');
+            heading: decisions[decision] + '?',
+            message: user.name + ': ' + messages[decision],
+            confirmLabel: decisions[decision],
+            onConfirm: async note => {
+                const saved = await saveModeration(decision, { target_id: user.id }, note);
+                if (saved) closeModal('adm-user-modal');
+                return saved;
             },
         });
-    });
+    }
 
-    $('#adm-users-tbody').on('click', '.adm-ban-user-btn', function () {
-        const user = state.users.find(u => u.id === Number($(this).attr('data-user-id')));
-        if (!user) return;
-        openConfirmModal({
-            heading: `Ban ${user.name}?`,
-            message: 'Banning this account blocks login and marketplace access. You can unban the user later from this table if needed.',
-            confirmLabel: 'Ban Account',
-            confirmClass: 'adm-btn-danger',
-            onConfirm: reason => {
-                user.status = 'Banned';
-                user.warnings += 1;
-                if (reason) user.note = reason;
-                renderAll();
-                showToast(`${user.name} has been banned.`, 'danger');
-            },
+    const userDecisions = { Active: 'restore_user', Suspended: 'suspend_user', Banned: 'ban_user' };
+    const userButtons = {
+        'adm-suspend-user-btn': 'suspend_user',
+        'adm-ban-user-btn': 'ban_user',
+        'adm-restore-user-btn': 'restore_user',
+    };
+    for (const [buttonClass, decision] of Object.entries(userButtons)) {
+        $('#adm-users-tbody').on('click', '.' + buttonClass, function () {
+            confirmUserAction(Number(this.dataset.userId), decision);
         });
-    });
-
-    $('#adm-users-tbody').on('click', '.adm-restore-user-btn', function () {
-        const user = state.users.find(u => u.id === Number($(this).attr('data-user-id')));
-        if (!user) return;
-        user.status = 'Active';
-        renderAll();
-        showToast(`${user.name}'s account has been restored to Active.`, 'success');
-    });
-
+    }
     $('#adm-user-modal-footer').on('click', '.adm-modal-user-action', function () {
-        const user = state.users.find(u => u.id === Number($(this).attr('data-user-id')));
-        const nextStatus = $(this).attr('data-action');
-        if (!user || !nextStatus) return;
-        user.status = nextStatus;
-        if (nextStatus !== 'Active') user.warnings += 1;
-        closeModal('adm-user-modal');
-        renderAll();
-        showToast(`${user.name} status updated to ${nextStatus}.`, nextStatus === 'Active' ? 'success' : (nextStatus === 'Banned' ? 'danger' : 'warning'));
+        confirmUserAction(Number(this.dataset.userId), userDecisions[this.dataset.action]);
     });
 
-    // Listings moderation remove
-    $('#adm-listings-tbody').on('click', '.adm-remove-listing-btn', function () {
-        const listing = state.listings.find(l => l.id === Number($(this).attr('data-listing-id')));
+    $('#adm-listings-tbody').on('click', '.adm-moderate-listing-btn', function () {
+        const listing = state.listings.find(item => item.id === Number(this.dataset.listingId));
         if (!listing) return;
+        const decision = listing.hidden ? 'restore_listing' : 'remove_listing';
         openConfirmModal({
-            heading: 'Remove Listing?',
-            message: `Remove "${listing.title}" posted by ${listing.seller}? The listing will be taken down from the marketplace.`,
-            confirmLabel: 'Remove Listing',
-            confirmClass: 'adm-btn-danger',
-            onConfirm: () => {
-                state.listings = state.listings.filter(l => l.id !== listing.id);
-                renderAll();
-                showToast(`Removed listing "${listing.title}".`, 'danger');
-            },
+            heading: decisions[decision] + '?',
+            message: listing.hidden
+                ? `Restore "${listing.title}" to the marketplace?`
+                : `Hide "${listing.title}" from the marketplace? The listing and media will be kept.`,
+            confirmLabel: decisions[decision],
+            onConfirm: note => saveModeration(decision, { target_id: listing.id }, note),
         });
     });
 
-    // Confirm modal submit
-    $('#adm-confirm-submit').on('click', function () {
-        const reason = ($('#adm-confirm-reason').val() || '').trim();
+    $('#adm-confirm-submit').on('click', async function () {
         const action = pendingConfirmAction;
-        closeModal('adm-confirm-modal');
-        if (typeof action === 'function') action(reason);
+        const note = $('#adm-confirm-reason').val().trim();
+        if (action && await action(note)) closeModal('adm-confirm-modal');
     });
 
     // Modal close controls & Escape key
@@ -805,12 +652,8 @@ export function initAdmin() {
     $('.adm-modal-backdrop').on('click', function (e) {
         if (e.target === this) closeModal(this.id);
     });
-    $(document).on('click', function (e) {
-        if (!$(e.target).closest('.adm-select-wrap').length) closeAllTicketDropdowns();
-    });
     $(document).on('keydown', function (e) {
         if (e.key === 'Escape') {
-            closeAllTicketDropdowns();
             closeModal('adm-confirm-modal');
             closeModal('adm-report-modal');
             closeModal('adm-user-modal');
@@ -819,24 +662,10 @@ export function initAdmin() {
 
     $('#adm-toast-close').on('click', () => $toast.addClass('hidden'));
 
-    $('#adm-reset-demo').on('click', function () {
-        state = createInitialState();
-        reportStatusFilter = 'All';
-        userStatusFilter = 'All';
-        listingStatusFilter = 'All';
-        reportSearch = '';
-        userSearch = '';
-        listingSearch = '';
-        $('#adm-reports-search, #adm-users-search, #adm-listings-search').val('');
-        $('.adm-filter-pills').each(function () {
-            $(this).find('.adm-pill-btn').removeClass('adm-pill-active').first().addClass('adm-pill-active');
-        });
-        renderAll();
-        showToast('Sample admin data restored.', 'success');
-    });
+    $('#adm-refresh').on('click', refreshModerationData);
 
     $(window).on('resize', () => positionTabPill(false));
 
-    renderAll();
+    void refreshModerationData();
     requestAnimationFrame(() => positionTabPill(false));
 }

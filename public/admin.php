@@ -6,11 +6,17 @@ require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/layout.php';
 
 try {
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        session_start(['use_strict_mode' => true]);
+    }
     require_admin_page();
-} catch (SupabaseNotConfigured $error) {
+    $_SESSION['admin_csrf'] ??= bin2hex(random_bytes(32));
+    $adminToken = $_SESSION['admin_csrf'];
+    session_write_close();
+} catch (AccountLookupUnavailable | SupabaseNotConfigured $error) {
     error_log('RigMarket PH: ' . $error->getMessage());
     http_response_code(503);
-    render_result('Service Unavailable', 'error', 'The database connection is not configured.', 'Back to Home', 'index.php');
+    render_result('Service Unavailable', 'error', 'Could not verify your account. Please try again.', 'Back to Home', 'index.php');
 }
 
 $pageTitle = 'Admin Dashboard';
@@ -71,100 +77,18 @@ $pageTitle = 'Admin Dashboard';
             flex-shrink: 0;
             margin-top: 2px;
         }
-        .adm-header-actions {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 0.65rem;
-        }
-        .adm-demo-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-            padding: 0.42rem 0.8rem;
-            border-radius: 9999px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            color: #cbd5e1;
-            background-color: #1e293b;
-            border: 1px solid #334155;
-        }
-        .adm-demo-dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 9999px;
-            background-color: #10b981;
-        }
-
-        /* Summary KPI Grid */
-        .adm-kpi-grid {
+        .adm-summary {
             display: grid;
-            grid-template-columns: 1fr;
-            gap: 1rem;
-            margin-bottom: 1.75rem;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+            gap: 0.75rem;
+            margin-bottom: 1.25rem;
         }
-        @media (min-width: 640px) {
-            .adm-kpi-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-        @media (min-width: 1024px) {
-            .adm-kpi-grid { grid-template-columns: repeat(4, 1fr); }
-        }
-        .adm-kpi-card {
+        .adm-summary > div {
+            padding: 1rem;
             background-color: #1e293b;
             border: 1px solid #334155;
             border-radius: 12px;
-            padding: 1.25rem;
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 1rem;
-            text-align: left;
-            width: 100%;
-            cursor: pointer;
-            transition: border-color 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
         }
-        .adm-kpi-card:hover {
-            border-color: #475569;
-            background-color: #243247;
-            transform: translateY(-2px);
-        }
-        .adm-kpi-card:focus-visible {
-            outline: 2px solid #D2232A;
-            outline-offset: 2px;
-        }
-        .adm-kpi-label {
-            font-size: 0.75rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #94a3b8;
-            margin-bottom: 0.35rem;
-        }
-        .adm-kpi-value {
-            font-size: 1.85rem;
-            font-weight: 800;
-            color: #ffffff;
-            line-height: 1.1;
-            margin-bottom: 0.35rem;
-        }
-        .adm-kpi-sub {
-            font-size: 0.78rem;
-            color: #94a3b8;
-        }
-        .adm-kpi-icon {
-            width: 44px;
-            height: 44px;
-            border-radius: 10px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.1rem;
-            flex-shrink: 0;
-        }
-        .adm-kpi-icon-sky { background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.3); color: #38bdf8; }
-        .adm-kpi-icon-emerald { background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.3); color: #34d399; }
-        .adm-kpi-icon-brand { background: rgba(210, 35, 42, 0.15); border: 1px solid rgba(210, 35, 42, 0.35); color: #f87171; }
-        .adm-kpi-icon-amber { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; }
 
         /* Toast Banner */
         .adm-toast {
@@ -453,6 +377,20 @@ $pageTitle = 'Admin Dashboard';
             color: #e2e8f0;
             margin-top: 0.5rem;
         }
+        .adm-listing-thumb {
+            width: 44px;
+            height: 44px;
+            flex: none;
+            overflow: hidden;
+            border-radius: 8px;
+            background-color: #334155;
+        }
+        .adm-listing-thumb img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
         .adm-target-thumb {
             width: 32px;
             height: 32px;
@@ -468,64 +406,6 @@ $pageTitle = 'Admin Dashboard';
             gap: 0.5rem;
             flex-shrink: 0;
         }
-
-        /* Custom animated ticket status dropdown */
-        .adm-select-wrap { position: relative; min-width: 145px; }
-        .adm-select-btn {
-            width: 100%;
-            min-height: 36px;
-            padding: 0.4rem 0.75rem;
-            border-radius: 7px;
-            background-color: #1e293b;
-            border: 1px solid #475569;
-            color: #f1f5f9;
-            font-size: 0.8rem;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.5rem;
-            cursor: pointer;
-            transition: border-color 0.16s ease;
-        }
-        .adm-select-btn:hover,
-        .adm-select-btn.adm-select-open { border-color: #D2232A; }
-        .adm-select-menu {
-            position: absolute;
-            right: 0;
-            top: 100%;
-            margin-top: 0.35rem;
-            min-width: 100%;
-            background-color: #1e293b;
-            border: 1px solid #334155;
-            border-radius: 8px;
-            box-shadow: 0 16px 32px rgba(0, 0, 0, 0.45);
-            padding: 0.3rem 0;
-            z-index: 45;
-            opacity: 0;
-            visibility: hidden;
-            transform: translateY(-5px);
-            pointer-events: none;
-            transition: opacity 0.18s ease-out, transform 0.18s ease-out, visibility 0.18s ease-out;
-        }
-        .adm-select-menu.adm-select-menu-open {
-            opacity: 1;
-            visibility: visible;
-            transform: translateY(0);
-            pointer-events: auto;
-        }
-        .adm-select-opt {
-            padding: 0.48rem 0.8rem;
-            font-size: 0.8rem;
-            color: #cbd5e1;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.5rem;
-            cursor: pointer;
-            transition: background-color 0.14s ease, color 0.14s ease;
-        }
-        .adm-select-opt:hover { background-color: #334155; color: #ffffff; }
 
         /* Empty States */
         .adm-empty-state {
@@ -613,11 +493,11 @@ $pageTitle = 'Admin Dashboard';
 
         @media (prefers-reduced-motion: reduce) {
             .adm-reveal, .adm-panel-enter { animation: none !important; }
-            .adm-tab-pill, .adm-select-menu, .adm-modal-backdrop, .adm-modal-card, .adm-kpi-card { transition: none !important; }
+            .adm-tab-pill, .adm-modal-backdrop, .adm-modal-card { transition: none !important; }
         }
     </style>
 </head>
-<body data-page="admin" class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
+<body data-page="admin" data-admin-csrf="<?= escape($adminToken) ?>" class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
     <?php site_navigation('admin.php'); ?>
 
     <main class="container mx-auto max-w-6xl px-4 py-8 flex-grow adm-reveal">
@@ -629,59 +509,27 @@ $pageTitle = 'Admin Dashboard';
                 </span>
                 <div>
                     <h1 class="text-2xl md:text-3xl font-bold text-white leading-tight">Admin Dashboard</h1>
-                    <p class="text-sm text-slate-400 mt-1">Review reported items and support tickets, moderate listings, and manage community accounts.</p>
+                    <p class="text-sm text-slate-400 mt-1">Review reports, moderate listings, and manage community accounts.</p>
                 </div>
             </div>
-            <div class="adm-header-actions">
-                <span class="adm-demo-pill" title="Interactive UI preview using sample data until backend admin endpoints are wired">
-                    <span class="adm-demo-dot" aria-hidden="true"></span>
-                    <span>UI Preview &bull; Sample Data</span>
-                </span>
-                <button type="button" id="adm-reset-demo" class="adm-btn adm-btn-neutral">
-                    <i class="fas fa-rotate-left text-xs" aria-hidden="true"></i>
-                    <span>Reset Sample Data</span>
-                </button>
-            </div>
+            <button type="button" id="adm-refresh" class="adm-btn adm-btn-neutral">Refresh</button>
         </header>
+        <p id="adm-load-status" role="status" class="text-sm text-slate-300 mb-4"></p>
 
-        <!-- Operational KPI Summary Strip (FR-19 / UC-10) -->
-        <section class="adm-kpi-grid" aria-label="Marketplace operational summary">
-            <button type="button" class="adm-kpi-card" data-jump-tab="users">
-                <div>
-                    <p class="adm-kpi-label">Total Users</p>
-                    <p id="adm-kpi-users" class="adm-kpi-value adm-tabular">0</p>
-                    <p id="adm-kpi-users-sub" class="adm-kpi-sub">Loading…</p>
-                </div>
-                <span class="adm-kpi-icon adm-kpi-icon-sky" aria-hidden="true"><i class="fas fa-users"></i></span>
-            </button>
-
-            <button type="button" class="adm-kpi-card" data-jump-tab="listings" data-jump-filter="Available">
-                <div>
-                    <p class="adm-kpi-label">Active Listings</p>
-                    <p id="adm-kpi-active" class="adm-kpi-value adm-tabular">0</p>
-                    <p id="adm-kpi-active-sub" class="adm-kpi-sub">Loading…</p>
-                </div>
-                <span class="adm-kpi-icon adm-kpi-icon-emerald" aria-hidden="true"><i class="fas fa-tags"></i></span>
-            </button>
-
-            <button type="button" class="adm-kpi-card" data-jump-tab="listings" data-jump-filter="Sold">
-                <div>
-                    <p class="adm-kpi-label">Sold Items</p>
-                    <p id="adm-kpi-sold" class="adm-kpi-value adm-tabular">0</p>
-                    <p class="adm-kpi-sub">Completed deals</p>
-                </div>
-                <span class="adm-kpi-icon adm-kpi-icon-brand" aria-hidden="true"><i class="fas fa-check-double"></i></span>
-            </button>
-
-            <button type="button" class="adm-kpi-card" data-jump-tab="reports" data-jump-filter="Open">
-                <div>
-                    <p class="adm-kpi-label">Open Reports &amp; Tickets</p>
-                    <p id="adm-kpi-open-reports" class="adm-kpi-value adm-tabular">0</p>
-                    <p id="adm-kpi-reports-sub" class="adm-kpi-sub">Needs attention</p>
-                </div>
-                <span class="adm-kpi-icon adm-kpi-icon-amber" aria-hidden="true"><i class="fas fa-flag"></i></span>
-            </button>
-        </section>
+        <dl id="adm-summary" class="adm-summary" aria-label="Marketplace statistics">
+            <div>
+                <dt class="text-sm text-slate-300">Registered users</dt>
+                <dd id="adm-summary-users" class="mt-1 text-2xl font-bold text-white adm-tabular">—</dd>
+            </div>
+            <div>
+                <dt class="text-sm text-slate-300">Active listings</dt>
+                <dd id="adm-summary-active" class="mt-1 text-2xl font-bold text-white adm-tabular">—</dd>
+            </div>
+            <div>
+                <dt class="text-sm text-slate-300">Open reports</dt>
+                <dd id="adm-summary-reports" class="mt-1 text-2xl font-bold text-white adm-tabular">—</dd>
+            </div>
+        </dl>
 
         <!-- Action Feedback Toast -->
         <div id="adm-toast" role="status" class="adm-toast hidden">
@@ -701,7 +549,7 @@ $pageTitle = 'Admin Dashboard';
                     <span id="adm-tab-pill" class="adm-tab-pill" aria-hidden="true"></span>
                     <button type="button" role="tab" aria-selected="true" aria-controls="adm-panel-reports" data-adm-tab="reports" class="adm-tab-btn adm-tab-active">
                         <i class="fas fa-flag text-xs" aria-hidden="true"></i>
-                        <span>Reports &amp; Tickets</span>
+                        <span>Reports</span>
                         <span id="adm-count-reports" class="adm-tab-count adm-tabular">0</span>
                     </button>
                     <button type="button" role="tab" aria-selected="false" aria-controls="adm-panel-users" data-adm-tab="users" class="adm-tab-btn">
@@ -717,19 +565,18 @@ $pageTitle = 'Admin Dashboard';
                 </div>
             </div>
 
-            <!-- TAB 1: REPORTS & SUPPORT TICKETS QUEUE (FR-16, FR-18, UC-08) -->
+            <!-- TAB 1: REPORTS QUEUE (FR-16, FR-18, UC-08) -->
             <div id="adm-panel-reports" role="tabpanel" class="adm-panel">
                 <div class="adm-toolbar">
                     <div class="adm-filter-pills" id="adm-report-status-filters">
                         <button type="button" data-report-status="All" class="adm-pill-btn adm-pill-active">All</button>
                         <button type="button" data-report-status="Open" class="adm-pill-btn">Open</button>
-                        <button type="button" data-report-status="In Progress" class="adm-pill-btn">In Progress</button>
                         <button type="button" data-report-status="Resolved" class="adm-pill-btn">Resolved</button>
                         <button type="button" data-report-status="Dismissed" class="adm-pill-btn">Dismissed</button>
                     </div>
                     <div class="adm-search-wrap">
                         <i class="fas fa-search adm-search-icon" aria-hidden="true"></i>
-                        <input type="text" id="adm-reports-search" class="adm-search-input" placeholder="Search reports or tickets…">
+                        <input type="text" id="adm-reports-search" class="adm-search-input" placeholder="Search reports…">
                     </div>
                 </div>
                 <div id="adm-reports-list" class="adm-queue-list"></div>
@@ -773,6 +620,7 @@ $pageTitle = 'Admin Dashboard';
                         <button type="button" data-listing-status="All" class="adm-pill-btn adm-pill-active">All Listings</button>
                         <button type="button" data-listing-status="Available" class="adm-pill-btn">Available</button>
                         <button type="button" data-listing-status="Reserved" class="adm-pill-btn">Reserved</button>
+                        <button type="button" data-listing-status="Hidden" class="adm-pill-btn">Hidden</button>
                         <button type="button" data-listing-status="Sold" class="adm-pill-btn">Sold</button>
                     </div>
                     <div class="adm-search-wrap">
@@ -808,6 +656,7 @@ $pageTitle = 'Admin Dashboard';
                 </button>
             </div>
             <div id="adm-report-modal-body" class="adm-modal-body custom-scrollbar space-y-4"></div>
+            <p id="adm-report-error" role="alert" class="px-4 text-sm text-red-400"></p>
             <div id="adm-report-modal-footer" class="adm-modal-footer"></div>
         </div>
     </div>
@@ -840,9 +689,10 @@ $pageTitle = 'Admin Dashboard';
             </div>
             <div class="adm-modal-body space-y-3">
                 <p id="adm-confirm-message" class="text-sm text-slate-300 leading-relaxed"></p>
+                <p id="adm-confirm-error" role="alert" class="text-sm text-red-400"></p>
                 <div>
                     <label for="adm-confirm-reason" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Moderation Note (Optional)</label>
-                    <textarea id="adm-confirm-reason" class="adm-textarea" placeholder="Add an internal note explaining this moderation action…"></textarea>
+                    <textarea id="adm-confirm-reason" maxlength="1000" class="adm-textarea" placeholder="Add an internal note explaining this moderation action…"></textarea>
                 </div>
             </div>
             <div class="adm-modal-footer">

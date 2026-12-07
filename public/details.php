@@ -6,6 +6,30 @@ $pageTitle = 'Listing Details';
 <html lang="en">
 <head>
     <?php page_head($pageTitle); ?>
+    <style>
+        #detail-media-stage {
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
+        }
+        #detail-image-backdrop {
+            position: absolute;
+            inset: -24px;
+            width: calc(100% + 48px);
+            height: calc(100% + 48px);
+            object-fit: cover;
+            filter: blur(24px) brightness(0.65);
+            pointer-events: none;
+        }
+        #detail-image,
+        #detail-video {
+            position: relative;
+            z-index: 1;
+        }
+        #detail-image {
+            object-fit: contain;
+        }
+    </style>
 </head>
 <body data-page="details" class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
 
@@ -21,7 +45,8 @@ $pageTitle = 'Listing Details';
         <div id="details-container" class="bg-slate-800 rounded-xl shadow-md border border-slate-700 overflow-hidden flex flex-col md:flex-row hidden">
             <div id="detail-media-column" class="md:w-1/2 bg-slate-900 flex flex-col border-r border-slate-700">
                 <div id="detail-media-stage" class="flex-grow flex items-center justify-center bg-slate-950/60 min-h-[300px]">
-                    <img id="detail-image" alt="Product Image" class="w-full h-full object-cover max-h-[500px]">
+                    <img id="detail-image-backdrop" alt="" class="hidden">
+                    <img id="detail-image" alt="Product Image" class="w-full h-full max-h-[500px]">
                     <video id="detail-video" controls playsinline preload="metadata" class="hidden w-full max-h-[500px] bg-black"></video>
                 </div>
             </div>
@@ -73,6 +98,10 @@ $pageTitle = 'Listing Details';
                             <i class="fas fa-comment-dots mr-2" aria-hidden="true"></i> Message seller
                         </a>
                     </div>
+                    <button id="report-listing-btn" type="button" class="hidden self-start text-sm text-slate-300 hover:text-white">
+                        <i class="fas fa-flag mr-1" aria-hidden="true"></i> Report listing or seller
+                    </button>
+                    <p id="marketplace-report-status" class="text-sm text-slate-300" role="status"></p>
                 </div>
             </div>
         </div>
@@ -116,6 +145,8 @@ $pageTitle = 'Listing Details';
 
     <!-- footer -->
     <?php site_footer(); ?>
+
+    <?php marketplace_report_dialog(); ?>
 
     <!-- scripts -->
     <?php site_scripts(); ?>

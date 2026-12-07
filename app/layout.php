@@ -343,6 +343,34 @@ function site_footer(): void
 <?php
 }
 
+function marketplace_report_dialog(): void
+{
+    ?>
+    <dialog id="marketplace-report-dialog" aria-labelledby="marketplace-report-title" class="bg-slate-800 text-white rounded-xl border border-slate-600 p-5 max-w-md">
+        <form id="marketplace-report-form" class="space-y-4">
+            <h2 id="marketplace-report-title" class="text-lg font-bold">Submit a report</h2>
+            <div id="marketplace-report-kind-field">
+                <label for="marketplace-report-kind" class="block text-sm font-semibold mb-1">What are you reporting?</label>
+                <select id="marketplace-report-kind" name="kind" class="w-full bg-slate-700 rounded p-2">
+                    <option value="listing_report">This listing</option>
+                    <option value="user_report">The seller</option>
+                </select>
+            </div>
+            <div>
+                <label for="marketplace-report-reason" class="block text-sm font-semibold mb-1">Reason</label>
+                <textarea id="marketplace-report-reason" name="reason" required maxlength="1000" rows="4" class="w-full bg-slate-700 rounded p-2"></textarea>
+            </div>
+            <p id="marketplace-report-error" role="alert" class="text-sm text-red-400"></p>
+            <a id="marketplace-report-login" href="login.php" class="hidden text-brand underline">Sign in to submit a report</a>
+            <div class="flex justify-end gap-3">
+                <button id="marketplace-report-cancel" type="button" class="px-3 py-2">Cancel</button>
+                <button type="submit" class="bg-brand text-white rounded px-3 py-2 font-semibold">Submit report</button>
+            </div>
+        </form>
+    </dialog>
+    <?php
+}
+
 function site_scripts(): void
 {
 ?>

@@ -19,6 +19,8 @@ import {
     listingStatus,
     generateProductCard,
 } from '../core/catalog.js';
+import { initReportDialog } from './report.js';
+import { getSession, request } from '../core/api.js';
 
 function renderGallery(product) {
     const mediaItems = [...(product.listing_images ?? [])].sort((a, b) => {
@@ -28,6 +30,7 @@ function renderGallery(product) {
         return (a.display_order ?? 0) - (b.display_order ?? 0);
     });
     const mainImage = $('#detail-image').attr('alt', product.title);
+    const backdrop = $('#detail-image-backdrop');
     const mainVideo = $('#detail-video');
     const primaryItem = mediaItems.find(item => item.is_primary && (item.media_type || 'image') === 'image')
         || mediaItems.find(item => (item.media_type || 'image') === 'image');
@@ -38,12 +41,15 @@ function renderGallery(product) {
             mainVideo[0].pause();
             mainVideo.addClass('hidden');
         }
-        if (url) mainImage.attr('src', url);
+        if (url) {
+            mainImage.attr('src', url);
+            backdrop.attr('src', url).removeClass('hidden');
+        }
         mainImage.removeClass('hidden');
     }
 
     function showVideo(url) {
-        mainImage.addClass('hidden');
+        mainImage.add(backdrop).addClass('hidden');
         if (mainVideo.attr('src') !== url) {
             mainVideo.attr('src', url);
         }
@@ -111,7 +117,10 @@ function renderRelated(products, product) {
  */
 export async function initDetails() {
     const id = currentProductId();
-    const product = id && await loadProduct(id).catch(() => null);
+    const moderationView = new URLSearchParams(window.location.search).get('moderation') === '1';
+    const product = id && await (moderationView
+        ? request('admin_listing', { query: { id } }).then(result => result.data)
+        : loadProduct(id)).catch(() => null);
     if (!product) {
         $('#details-error').removeClass('hidden');
         return;
@@ -134,6 +143,17 @@ export async function initDetails() {
     $('#chat-seller-btn').attr('href', 'chat.php?id=' + id);
     renderGallery(product);
     $('#details-container').removeClass('hidden');
+    if (moderationView) {
+        $('#chat-seller-btn').addClass('hidden');
+        return;
+    }
+    void getSession().then(user => {
+        if (user?.role === 'admin') return;
+
+        const reportButton = document.querySelector('#report-listing-btn');
+        initReportDialog(reportButton, () => ({ listingId: product.id, sellerId: product.user_id }));
+        reportButton.classList.remove('hidden');
+    });
 
     const products = await loadProducts().catch(() => []);
     renderRelated(products, product);
