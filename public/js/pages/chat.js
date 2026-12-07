@@ -15,6 +15,7 @@
  */
 
 import { request, SESSION_CHANGE_KEY, generateClientId } from '../core/api.js';
+import { initReportDialog } from './report.js';
 import { updateNavigation } from '../components/navigation.js?v=20261207-2';
 
 /**
@@ -41,6 +42,8 @@ export async function initChat() {
     const $reopenListing = $('#chat-reopen-listing');
     const $main = $('#chat-main');
     const $peer = $('#chat-peer-name');
+    const $reportUser = $('#report-chat-user-btn');
+    initReportDialog($reportUser[0], () => active?.canSubmitReports && conversationId ? { conversationId } : null);
     const $listingLink = $('#chat-product-link');
     const $listingTitle = $('#chat-listing-title');
     const $messages = $('#chat-messages');
@@ -110,6 +113,8 @@ export async function initChat() {
             invalidate();
             return null;
         }
+        scope.canSubmitReports = user.role !== 'admin';
+        $reportUser.toggleClass('hidden', !scope.canSubmitReports || !conversationId);
         return user;
     }
 
@@ -192,6 +197,7 @@ export async function initChat() {
 
     function renderHeader(context) {
         $peer.text(context.peer_name);
+        $reportUser.toggleClass('hidden', !active?.canSubmitReports || !context.conversation_id);
         $listingLink.text(context.listing_title).toggleClass('hidden', !context.product_id);
         $listingTitle.text(context.listing_title).toggleClass('hidden', Boolean(context.product_id));
         if (context.product_id) {
@@ -422,6 +428,11 @@ export async function initChat() {
                 void pollChat(scope);
             }
         } catch (error) {
+            if (active === scope && error.code === 'account_suspended') {
+                pending = null;
+                $composeStatus.text(error.message);
+                return;
+            }
             if (!recoverable(scope, error)) return;
             if (error.status === 404) {
                 showUnavailable(Boolean(draftTarget));

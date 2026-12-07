@@ -64,6 +64,9 @@ export async function initMyListings() {
                 $('<h2 class="font-semibold text-white">').text(listing.title),
                 $('<p class="text-sm text-slate-300">').text(formatPrice(listing.price))
             ));
+        if (listing.moderated_at) {
+            return $row.append($('<span class="text-yellow-300 text-sm">').text('Removed by a moderator'));
+        }
         if (listing.deletion_started_at) {
             return $row.append($('<div class="flex flex-wrap items-center gap-3 text-sm">').append(
                 $('<span class="text-yellow-300">').text('Deletion pending'),

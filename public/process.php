@@ -293,7 +293,7 @@ function send_account_email(string $email, string $subject, string $text, string
 
 function authenticate(string $email, string $password): ?array
 {
-    $fields = 'id,name,email,password,roles(name)';
+    $fields = 'id,name,email,password,account_status,session_version,roles(name)';
     $user = account_by_email($email, $fields)[0] ?? null;
     if ($user === null && $email !== strtolower($email)) {
         $user = account_by_email(strtolower($email), $fields)[0] ?? null;
@@ -305,6 +305,10 @@ function authenticate(string $email, string $password): ?array
     $stored = (string) $user['password'];
     $legacyPassword = password_get_info($stored)['algo'] === null && hash_equals($stored, $password);
     if (!$legacyPassword && !password_verify($password, $stored)) {
+        return null;
+    }
+
+    if (!account_session_is_valid($user, (int) $user['session_version'])) {
         return null;
     }
 
@@ -323,6 +327,7 @@ function authenticate(string $email, string $password): ?array
         'name' => $user['name'],
         'email' => $user['email'],
         'role' => $user['roles']['name'] ?? 'user',
+        'session_version' => (int) $user['session_version'],
     ];
 }
 
@@ -332,7 +337,7 @@ function start_user_session(array $user): void
         session_start(['use_strict_mode' => true]);
     }
     session_regenerate_id(true);
-    unset($_SESSION['login_csrf'], $_SESSION['listing_csrf'], $_SESSION['chat_csrf']);
+    unset($_SESSION['login_csrf'], $_SESSION['listing_csrf'], $_SESSION['chat_csrf'], $_SESSION['admin_csrf'], $_SESSION['report_csrf']);
     $_SESSION['user'] = $user;
 }
 

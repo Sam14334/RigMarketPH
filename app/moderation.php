@@ -1,0 +1,148 @@
+<?php
+declare(strict_types=1);
+
+function moderation_rpc(string $function, array $arguments): array
+{
+    $result = supabase_request(
+        'rpc/' . $function,
+        method: 'POST',
+        body: $arguments,
+        serverOnly: true,
+        responseStatus: $status
+    );
+    if ($result !== null) {
+        return $result;
+    }
+
+    match ($status) {
+        403 => api_error('Your account is not allowed to take this action.', 403),
+        404 => api_error('The report or its target could not be found.', 404),
+        409 => api_error($function === 'submit_moderation_report'
+            ? 'You already have an open report for this listing or account.'
+            : 'This record has changed or has already been handled. Refresh and try again.', 409),
+        429 => api_error('You have reached the report limit. Please try again later.', 429),
+        422 => api_error('This action is not valid for the selected target.', 422),
+        default => api_error('Moderation is temporarily unavailable. Please try again.', 502),
+    };
+}
+
+function moderation_token_matches(string $sessionKey): bool
+{
+    $expected = $_SESSION[$sessionKey] ?? null;
+    $submitted = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+    return is_string($expected) && is_string($submitted) && hash_equals($expected, $submitted);
+}
+
+function moderation_get(): void
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+        header('Allow: GET');
+        api_error('GET request required.', 405);
+    }
+}
+
+function require_reporter(): array
+{
+    $reporter = current_user();
+    if ($reporter === null) {
+        api_error('Sign in to submit a report.', 401);
+    }
+    if ($reporter['role'] === 'admin') {
+        api_error('Administrators review reports and cannot submit them.', 403);
+    }
+
+    return $reporter;
+}
+
+function report_token_action(): never
+{
+    moderation_get();
+    session_start(['use_strict_mode' => true]);
+    header('Cache-Control: private, no-store');
+    require_reporter();
+
+    $_SESSION['report_csrf'] ??= bin2hex(random_bytes(32));
+    $token = $_SESSION['report_csrf'];
+    session_write_close();
+    json_response(['ok' => true, 'token' => $token]);
+}
+
+function submit_moderation_report_action(): never
+{
+    require_post();
+    $reporter = require_reporter();
+    if (!moderation_token_matches('report_csrf')) {
+        api_error('Your reporting session has expired. Please try again.', 403);
+    }
+
+    $body = post_body();
+    $listingId = listing_integer($body['listing_id'] ?? null);
+    $conversationId = chat_uuid($body['conversation_id'] ?? null);
+    $kind = $body['kind'] ?? null;
+    $reason = is_string($body['reason'] ?? null) ? trim($body['reason']) : '';
+    if (($listingId === null) === ($conversationId === null)
+        || !in_array($kind, ['listing_report', 'user_report'], true)
+        || ($conversationId !== null && $kind !== 'user_report')
+        || preg_match('/^.{1,1000}$/usD', $reason) !== 1) {
+        api_error('Choose what to report and enter a reason of up to 1,000 characters.', 422);
+    }
+
+    $report = moderation_rpc('submit_moderation_report', [
+        'p_reporter' => (int) $reporter['id'],
+        'p_listing_id' => $listingId,
+        'p_kind' => $kind,
+        'p_reason' => $reason,
+        'p_conversation' => $conversationId,
+    ]);
+    json_response(['ok' => true, 'data' => $report], 201);
+}
+
+function admin_moderation_data_action(): never
+{
+    moderation_get();
+    $admin = require_admin_api();
+    $data = moderation_rpc('admin_moderation_data', ['p_admin' => (int) $admin['id']]);
+    json_response(['ok' => true, 'data' => $data]);
+}
+
+function admin_listing_action(): never
+{
+    moderation_get();
+    require_admin_api();
+    $listing = catalog_product(require_listing_id($_GET), includeModerated: true);
+    if ($listing === null) {
+        api_error('Could not load the listing for review.', 502);
+    }
+    if ($listing === []) {
+        api_error('Listing not found.', 404);
+    }
+    json_response(['ok' => true, 'data' => $listing]);
+}
+
+function apply_moderation_action(): never
+{
+    require_post();
+    $admin = require_admin_api();
+    if (!moderation_token_matches('admin_csrf')) {
+        api_error('Your admin session expired. Reload the page and try again.', 403);
+    }
+
+    $body = post_body();
+    $reportId = listing_integer($body['report_id'] ?? null);
+    $targetId = listing_integer($body['target_id'] ?? null);
+    $action = $body['decision'] ?? null;
+    $note = $body['note'] ?? '';
+    if (($reportId === null) === ($targetId === null) || !is_string($action) || !is_string($note)
+        || preg_match('/^.{0,1000}$/usD', $note) !== 1) {
+        api_error('Choose a report or target and enter a note of up to 1,000 characters.', 422);
+    }
+
+    $result = moderation_rpc('apply_moderation_action', [
+        'p_admin' => (int) $admin['id'],
+        'p_action' => $action,
+        'p_target' => $targetId,
+        'p_report' => $reportId,
+        'p_note' => trim($note),
+    ]);
+    json_response(['ok' => true, 'data' => $result]);
+}

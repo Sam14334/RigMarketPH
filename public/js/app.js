@@ -23,14 +23,14 @@ import { initLocationPickers } from './components/location-picker.js';
 const PAGE_LOADERS = {
     index: () => import('./pages/home.js').then(m => m.initHome()),
     products: () => import('./pages/market.js').then(m => m.initMarket()),
-    details: () => import('./pages/details.js').then(m => m.initDetails()),
+    details: () => import('./pages/details.js?v=20261207-8').then(m => m.initDetails()),
     listing: () => import('./pages/listing-create.js').then(m => m.initListing()),
     'my-listings': () => import('./pages/my-listings.js').then(m => m.initMyListings()),
     'edit-listing': () => import('./pages/listing-edit.js').then(m => m.initEditListing()),
     contact: () => import('./pages/contact.js').then(m => m.initContact()),
-    chat: () => import('./pages/chat.js?v=20261207-2').then(m => m.initChat()),
+    chat: () => import('./pages/chat.js?v=20261207-8').then(m => m.initChat()),
     login: () => import('./pages/auth.js?v=20261207-2').then(m => m.initAuth()),
-    admin: () => import('./pages/admin.js?v=20261207-2').then(m => m.initAdmin()),
+    admin: () => import('./pages/admin.js?v=20261207-7').then(m => m.initAdmin()),
 };
 
 function handleAuthQueryNotices() {

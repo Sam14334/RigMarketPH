@@ -48,6 +48,8 @@ $viewerId = (string) $_SESSION['user']['id'];
                     <h2 id="chat-peer-name" class="font-bold text-white truncate"></h2>
                     <a id="chat-product-link" class="block text-sm text-brand hover:underline truncate"></a>
                     <p id="chat-listing-title" class="hidden text-sm text-slate-300 truncate"></p>
+                    <button id="report-chat-user-btn" type="button" class="hidden text-sm text-slate-300 hover:text-white">Report this user</button>
+                    <p id="marketplace-report-status" role="status" class="text-sm text-slate-300"></p>
                 </header>
 
                 <div id="chat-history" class="flex-grow overflow-y-auto p-4 sm:p-6 bg-slate-900/60">
@@ -70,6 +72,7 @@ $viewerId = (string) $_SESSION['user']['id'];
         </div>
     </main>
 
+    <?php marketplace_report_dialog(); ?>
     <?php site_scripts(); ?>
 </body>
 </html>

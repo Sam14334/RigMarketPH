@@ -6,6 +6,7 @@ require_once dirname(__DIR__) . '/app/data.php';
 require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/listings.php';
 require_once dirname(__DIR__) . '/app/chat.php';
+require_once dirname(__DIR__) . '/app/moderation.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -39,10 +40,17 @@ try {
         'chat_inbox' => chat_inbox_action(),
         'chat_thread' => chat_thread_action(),
         'chat_send' => chat_send_action(),
+        'report_token' => report_token_action(),
+        'submit_moderation_report' => submit_moderation_report_action(),
+        'admin_moderation_data' => admin_moderation_data_action(),
+        'admin_listing' => admin_listing_action(),
+        'apply_moderation_action' => apply_moderation_action(),
         'support_data' => support_data_action(),
         'contact' => contact_action(),
         default => api_error('Action not found.', 404),
     };
+} catch (AccountLookupUnavailable) {
+    api_error('Could not verify your account. Please try again.', 503);
 } catch (SupabaseNotConfigured) {
     api_error('The database connection is not configured.', 503);
 }
@@ -71,10 +79,6 @@ function session_action(): never
 {
     header('Cache-Control: private, no-store');
     $user = current_user();
-    if (($user['role'] ?? null) === 'admin' && !is_admin($user)) {
-        $user['role'] = 'user';
-    }
-
     json_response(['ok' => true, 'user' => $user]);
 }
 
@@ -122,6 +126,9 @@ function sign_upload_action(): never
     $user = current_user();
     if ($user === null) {
         api_error('You must be logged in to upload listing media.', 401);
+    }
+    if ($user['account_status'] === 'Suspended') {
+        api_error('Your account is suspended and cannot upload listing media.', 403);
     }
 
     $body = post_body();
@@ -193,6 +200,9 @@ function create_listing_action(): never
     if ($user === null) {
         api_error('You must be logged in to post a listing.', 401);
     }
+    if ($user['account_status'] === 'Suspended') {
+        api_error('Your account is suspended and cannot post listings.', 403);
+    }
 
     $body = post_body();
     $categoryId = input_text($body, 'category_id');
@@ -238,7 +248,11 @@ function create_listing_action(): never
     $responseStatus = null;
     $product = save_listing($user, (int) $categories[0]['id'], $listing, $media, $responseStatus);
     if (empty($product['id'])) {
-        if (in_array($responseStatus, [400, 401, 403, 404, 405, 409, 422], true)) {
+        if ($responseStatus === 403) {
+            rollback_uploaded_media($ownerId, $media);
+            api_error('Your account is unable to publish this listing.', 403);
+        }
+        if (in_array($responseStatus, [400, 401, 404, 405, 409, 422], true)) {
             rollback_uploaded_media($ownerId, $media);
             api_error('Failed to save product in database.', 500);
         }
@@ -303,6 +317,7 @@ function catalog_products(): ?array
 {
     $rows = supabase_request('products', [
         'select' => '*,categories(name),listing_images(media_type)',
+        'moderated_at' => 'is.null',
         'deletion_started_at' => 'is.null',
         'order' => 'id.desc',
     ]);
@@ -310,14 +325,19 @@ function catalog_products(): ?array
     return $rows === null ? null : array_map(normalize_product(...), $rows);
 }
 
-function catalog_product(int $id): ?array
+function catalog_product(int $id, bool $includeModerated = false): ?array
 {
-    $rows = supabase_request('products', [
+    $query = [
         'id' => 'eq.' . $id,
         'select' => '*,categories(name),listing_images(*)',
         'deletion_started_at' => 'is.null',
         'limit' => 1,
-    ]);
+    ];
+    if (!$includeModerated) {
+        $query['moderated_at'] = 'is.null';
+    }
+
+    $rows = supabase_request('products', $query, serverOnly: $includeModerated);
     if ($rows === null || $rows === []) {
         return $rows;
     }
