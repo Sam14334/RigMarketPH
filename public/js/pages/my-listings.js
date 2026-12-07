@@ -25,6 +25,7 @@ export async function initMyListings() {
     const $filters = $('#my-listings-filters');
     let filter = '';
     let page = 1;
+    let requestedPage = 1;
     let hasMore = false;
     let pageRequest;
 
@@ -43,17 +44,16 @@ export async function initMyListings() {
                 $status.text('Deleting listing…');
                 try {
                     const { data } = await listingMutation('delete_listing', { id: listing.id });
+                    await loadPage(requestedPage);
+                    if ($error.text()) return;
                     if (data.cleanup_pending) {
-                        $row.replaceWith(renderListing({ ...listing, deletion_started_at: true }));
-                        $status.text('Listing hidden. Retry delete to finish removing its media.');
-                        return;
+                        $status.text(filter ? 'Listing hidden. Open All to retry deletion.'
+                            : 'Listing hidden. Retry delete to finish removing its media.');
+                    } else {
+                        $status.text('Listing deleted.');
                     }
-
-                    $row.remove();
-                    await loadPage(page);
-                    if (!$error.text()) $status.text('Listing deleted.');
                 } catch (error) {
-                    await loadPage(page);
+                    await loadPage(requestedPage);
                     $row.find('select, button').prop('disabled', false);
                     showError(error.message);
                 }
@@ -96,8 +96,7 @@ export async function initMyListings() {
             try {
                 const result = await listingMutation('set_listing_status', { id: listing.id, status: $select.val() });
                 status = result.data.status;
-                if (filter) await loadPage(page);
-                else $badge.text(status).attr('data-status', status);
+                await loadPage(requestedPage);
                 if (!$error.text()) $status.text('Listing marked ' + status + '.');
             } catch (error) {
                 showError(error.message);
@@ -116,6 +115,7 @@ export async function initMyListings() {
     }
 
     async function loadPage(targetPage) {
+        requestedPage = targetPage;
         pageRequest?.abort();
         const controller = new AbortController();
         pageRequest = controller;
@@ -154,6 +154,8 @@ export async function initMyListings() {
     $filters.on('click', '[data-status]', function () {
         if (filter === this.dataset.status) return;
         filter = this.dataset.status;
+        page = 1;
+        hasMore = false;
         $filters.find('[data-status]').attr('aria-pressed', 'false');
         this.setAttribute('aria-pressed', 'true');
         $items.empty();

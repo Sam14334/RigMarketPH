@@ -420,6 +420,9 @@ export function initOffers() {
             : $('<span>').text(offer.listing_title);
         const price = formatOfferPrice(offer.amount);
         const peer = (offer.is_buyer ? 'Seller · ' : 'Buyer · ') + offer.peer_name;
+        const heading = $('<h2 class="text-lg font-bold text-white break-words">');
+        if (productId) heading.text(peer);
+        else heading.append(title);
         let status = offer.status;
         if (status === 'Pending') {
             status = !offer.can_negotiate ? 'On hold' : (offer.can_respond ? 'Your response needed' : 'Awaiting response');
@@ -429,7 +432,7 @@ export function initOffers() {
             .append(
                 $('<div class="flex flex-wrap items-start justify-between gap-3">').append(
                     $('<div class="min-w-0">').append(
-                        $('<h2 class="text-lg font-bold text-white break-words">').append(productId ? peer : title),
+                        heading,
                         productId ? null : $('<p class="text-sm text-slate-300 break-words">').text(peer),
                     ),
                     $('<span class="rounded bg-slate-700 px-3 py-1 text-sm font-semibold">')
