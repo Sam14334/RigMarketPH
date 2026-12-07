@@ -22,8 +22,11 @@ export async function initMyListings() {
     const $error = $('#my-listings-error');
     const $previous = $('#my-listings-previous');
     const $next = $('#my-listings-next');
+    const $filters = $('#my-listings-filters');
+    let filter = '';
     let page = 1;
     let hasMore = false;
+    let pageRequest;
 
     function showError(message = '') {
         $error.text(message).toggleClass('hidden', !message);
@@ -58,23 +61,30 @@ export async function initMyListings() {
     }
 
     function renderListing(listing) {
-        const $row = $('<li class="bg-slate-800 border border-slate-700 rounded-lg p-4 flex flex-wrap justify-between items-center gap-3">')
-            .attr('data-listing-id', listing.id)
-            .append($('<div>').append(
-                $('<h2 class="font-semibold text-white">').text(listing.title),
-                $('<p class="text-sm text-slate-300">').text(formatPrice(listing.price))
-            ));
-        if (listing.moderated_at) {
-            return $row.append($('<span class="text-yellow-300 text-sm">').text('Removed by a moderator'));
+        let status = listingStatus(listing.status);
+        const $badge = $('<span class="seller-listing-status">').text(status).attr('data-status', status);
+        const $cover = $('<div class="seller-listing-cover" aria-hidden="true">')
+            .append($('<i class="fas fa-image">'));
+        if (listing.image) {
+            $cover.append($('<img alt="" loading="lazy">')
+                .one('error', function () { this.remove(); })
+                .attr('src', listing.image));
         }
-        if (listing.deletion_started_at) {
-            return $row.append($('<div class="flex flex-wrap items-center gap-3 text-sm">').append(
-                $('<span class="text-yellow-300">').text('Deletion pending'),
-                deleteButton(listing, $row, true)
+        const $row = $('<li class="seller-listing-card">')
+            .attr('data-listing-id', listing.id)
+            .append($cover, $('<div class="seller-listing-meta">').append(
+                $badge,
+                $('<h2 class="font-semibold text-white">').text(listing.title),
+                $('<p class="font-bold text-white">').text(formatPrice(listing.price)),
+                $('<p class="text-sm text-slate-300">').text([listing.condition, listing.location].filter(Boolean).join(' · '))
             ));
+        if (listing.moderated_at || listing.deletion_started_at) {
+            const removed = Boolean(listing.moderated_at);
+            $badge.text(removed ? 'Removed by a moderator' : 'Deletion pending').attr('data-status', 'Attention');
+            if (!removed) $row.append($('<div class="seller-listing-actions">').append(deleteButton(listing, $row, true)));
+            return $row;
         }
 
-        let status = listingStatus(listing.status);
         const $delete = deleteButton(listing, $row, false);
         const $select = $('<select class="bg-slate-700 border border-slate-600 rounded px-2 py-1.5 disabled:opacity-50">')
             .attr({ 'data-listing-status': '', 'aria-label': 'Status for ' + listing.title });
@@ -86,7 +96,9 @@ export async function initMyListings() {
             try {
                 const result = await listingMutation('set_listing_status', { id: listing.id, status: $select.val() });
                 status = result.data.status;
-                $status.text('Listing marked ' + status + '.');
+                if (filter) await loadPage(page);
+                else $badge.text(status).attr('data-status', status);
+                if (!$error.text()) $status.text('Listing marked ' + status + '.');
             } catch (error) {
                 showError(error.message);
             } finally {
@@ -94,7 +106,7 @@ export async function initMyListings() {
             }
         });
 
-        return $row.append($('<div class="flex flex-wrap items-center gap-3 text-sm">').append(
+        return $row.append($('<div class="seller-listing-actions text-sm">').append(
             $select,
             $('<a class="text-slate-300 hover:underline">').attr('href', 'details.php?id=' + listing.id).text('View'),
             $('<a class="text-slate-300 hover:underline">').attr('href', 'offers.php?product_id=' + listing.id).text('Offers'),
@@ -104,31 +116,50 @@ export async function initMyListings() {
     }
 
     async function loadPage(targetPage) {
+        pageRequest?.abort();
+        const controller = new AbortController();
+        pageRequest = controller;
         showError();
         $status.text('Loading your listings…');
         $items.attr('aria-busy', 'true');
         $previous.add($next).prop('disabled', true);
         try {
-            const result = await request('my_listings', { query: { page: targetPage } });
+            const query = { page: targetPage };
+            if (filter) query.status = filter;
+            const result = await request('my_listings', { query, signal: controller.signal });
+            if (pageRequest !== controller) return;
             if (!result.data.length && targetPage > 1) {
                 return await loadPage(targetPage - 1);
             }
             page = targetPage;
             hasMore = result.has_more;
             $items.empty().append(result.data.map(renderListing));
-            $status.text(result.data.length ? '' : 'You have no listings yet.');
+            const emptyMessage = filter ? 'No listings with this status.' : 'You have no listings yet.';
+            $status.text(result.data.length ? '' : emptyMessage);
             $('#my-listings-pagination').toggleClass('hidden', page === 1 && !hasMore);
             $('#my-listings-page').text('Page ' + page);
         } catch (error) {
+            if (pageRequest !== controller) return;
             $status.text('');
             showError(error.message);
         } finally {
-            $items.attr('aria-busy', 'false');
-            $previous.prop('disabled', page === 1);
-            $next.prop('disabled', !hasMore);
+            if (pageRequest === controller) {
+                $items.attr('aria-busy', 'false');
+                $previous.prop('disabled', page === 1);
+                $next.prop('disabled', !hasMore);
+            }
         }
     }
 
+    $filters.on('click', '[data-status]', function () {
+        if (filter === this.dataset.status) return;
+        filter = this.dataset.status;
+        $filters.find('[data-status]').attr('aria-pressed', 'false');
+        this.setAttribute('aria-pressed', 'true');
+        $items.empty();
+        $('#my-listings-pagination').addClass('hidden');
+        void loadPage(1);
+    });
     $previous.on('click', () => loadPage(page - 1));
     $next.on('click', () => loadPage(page + 1));
     await loadPage(page);
