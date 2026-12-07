@@ -232,10 +232,13 @@ export function initOffers() {
     const { offerViewer: viewer, offerCsrf: token } = document.body.dataset;
     const params = new URLSearchParams(window.location.search);
     const productId = params.get('product_id');
+    const history = params.get('history');
     let offerId = params.get('offer_id');
+    const showListings = productId === null && offerId === null && history === null;
     const $status = $('#offers-status');
     const $error = $('#offers-error');
     const $items = $('#offers-items');
+    const $context = $('#offers-context');
     const $older = $('#offers-older');
     const $refresh = $('#offers-refresh');
     const openDialog = offerDialog();
@@ -247,10 +250,12 @@ export function initOffers() {
     let saving = false;
     const storageAvailable = offerStorageAvailable();
 
-    if (productId !== null || offerId !== null) $('#offers-all').removeClass('hidden');
+    if (!showListings) $('#offers-all').removeClass('hidden');
+    if (showListings) $older.text('Load more listings');
 
     function clearRows() {
         $items.empty();
+        $context.empty().addClass('hidden');
         cursor = null;
         $older.addClass('hidden');
     }
@@ -268,7 +273,7 @@ export function initOffers() {
     }
 
     function concealOffers(conceal) {
-        for (const element of [$items[0], dialog]) {
+        for (const element of [$context[0], $items[0], dialog]) {
             element.style.visibility = conceal ? 'hidden' : '';
             element.inert = conceal;
         }
@@ -329,19 +334,32 @@ export function initOffers() {
         $items.attr('aria-busy', 'true');
         $items.find('button').add($older).add($refresh).prop('disabled', true);
         $error.text('');
-        $status.text('Loading your offers…');
+        $status.text(showListings ? 'Loading listings with offers…' : 'Loading your offers…');
         try {
             const query = {};
             if (productId !== null) query.product_id = productId;
             if (offerId !== null) query.offer_id = offerId;
+            if (history !== null) query.history = history;
             if (append) query.before_id = cursor;
-            const result = await request('offers_inbox', { query, headers: offerHeaders(viewer), signal: controller.signal });
+            const action = showListings ? 'offers_listing_groups' : 'offers_inbox';
+            const result = await request(action, { query, headers: offerHeaders(viewer), signal: controller.signal });
             if (inboxRequest !== controller) return;
-            if (!append) $items.empty();
-            $items.append(result.data.map(renderOffer));
+            if (!append) {
+                $items.empty();
+                const firstOffer = result.data[0];
+                const heading = history === 'removed' ? 'Removed listings' : productId && firstOffer?.listing_title;
+                $context.empty().toggleClass('hidden', !heading);
+                if (heading && productId && firstOffer.product_id) {
+                    $context.append($('<a class="hover:underline">').attr('href', 'details.php?id=' + firstOffer.product_id).text(heading));
+                } else if (heading) {
+                    $context.text(heading);
+                }
+            }
+            $items.append(result.data.map(showListings ? renderListingGroup : renderOffer));
             cursor = result.next_before_id;
             $older.toggleClass('hidden', !cursor);
-            const emptyMessage = offerId === null ? 'No offers to show.' : 'This offer is unavailable.';
+            const emptyMessage = showListings ? 'No listings with offers yet.'
+                : offerId === null ? 'No offers to show.' : 'This offer is unavailable.';
             $status.text(confirmation || ($items.children().length ? '' : emptyMessage));
         } catch (error) {
             if (inboxRequest === controller) {
@@ -380,11 +398,28 @@ export function initOffers() {
         }
     }
 
+    function renderListingGroup(group) {
+        const cover = $('<span class="offer-group-cover" aria-hidden="true">')
+            .append($('<i class="fas fa-tag">'));
+        if (group.image) {
+            cover.append($('<img alt="" loading="lazy">')
+                .one('error', function () { this.remove(); }).attr('src', group.image));
+        }
+        const href = group.listing_id === null ? 'offers.php?history=removed' : 'offers.php?product_id=' + group.listing_id;
+        return $('<li>').append($('<a class="flex items-center gap-4 rounded-lg border border-slate-700 bg-slate-800 p-4 hover:bg-slate-700">')
+            .attr('href', href)
+            .append(cover, $('<div class="flex-grow min-w-0">').append(
+                $('<h2 class="font-bold text-white break-words">').text(group.listing_title),
+                $('<p class="text-sm text-slate-300">').text(group.offer_count + (group.offer_count === 1 ? ' offer' : ' offers')),
+            ), $('<i class="fas fa-chevron-right text-slate-400" aria-hidden="true">')));
+    }
+
     function renderOffer(offer) {
         const title = offer.product_id
             ? $('<a class="hover:underline">').attr('href', 'details.php?id=' + offer.product_id).text(offer.listing_title)
             : $('<span>').text(offer.listing_title);
         const price = formatOfferPrice(offer.amount);
+        const peer = (offer.is_buyer ? 'Seller · ' : 'Buyer · ') + offer.peer_name;
         let status = offer.status;
         if (status === 'Pending') {
             status = !offer.can_negotiate ? 'On hold' : (offer.can_respond ? 'Your response needed' : 'Awaiting response');
@@ -394,9 +429,8 @@ export function initOffers() {
             .append(
                 $('<div class="flex flex-wrap items-start justify-between gap-3">').append(
                     $('<div class="min-w-0">').append(
-                        $('<h2 class="text-lg font-bold text-white break-words">').append(title),
-                        $('<p class="text-sm text-slate-300 break-words">')
-                            .text((offer.is_buyer ? 'Seller · ' : 'Buyer · ') + offer.peer_name),
+                        $('<h2 class="text-lg font-bold text-white break-words">').append(productId ? peer : title),
+                        productId ? null : $('<p class="text-sm text-slate-300 break-words">').text(peer),
                     ),
                     $('<span class="rounded bg-slate-700 px-3 py-1 text-sm font-semibold">')
                         .text(status),

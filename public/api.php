@@ -43,6 +43,7 @@ try {
         'chat_send' => chat_send_action(),
         'offer_token' => offer_token_action(),
         'offers_inbox' => offers_inbox_action(),
+        'offers_listing_groups' => offers_listing_groups_action(),
         'create_offer' => offer_mutation_action('create'),
         'counter_offer' => offer_mutation_action('counter'),
         'accept_offer' => offer_mutation_action('accept'),

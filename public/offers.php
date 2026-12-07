@@ -12,6 +12,7 @@ $viewerId = (string) $_SESSION['user']['id'];
 <html lang="en">
 <head>
     <?php page_head('Offers'); ?>
+    <link rel="stylesheet" href="assets/offers.css?v=<?= (int) filemtime(__DIR__ . '/assets/offers.css') ?>">
 </head>
 <body data-page="offers" data-offer-csrf="<?= escape($offerToken) ?>" data-offer-viewer="<?= escape($viewerId) ?>"
       class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
@@ -22,11 +23,12 @@ $viewerId = (string) $_SESSION['user']['id'];
             <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <h1 class="text-2xl font-bold text-white">Offers</h1>
                 <div class="flex flex-wrap items-center gap-3">
-                    <a id="offers-all" href="offers.php" class="hidden text-sm text-brand hover:underline">View all offers</a>
+                    <a id="offers-all" href="offers.php" class="hidden text-sm text-brand hover:underline">All listings</a>
                     <button id="offers-refresh" type="button" class="px-3 py-2 rounded border border-slate-600 disabled:opacity-50">Refresh</button>
                 </div>
             </div>
 
+            <h2 id="offers-context" class="hidden text-lg font-bold text-white mb-3"></h2>
             <p id="offers-status" role="status" tabindex="-1" class="text-slate-300 mb-3">Loading your offers…</p>
             <p id="offers-error" role="alert" class="text-red-300 mb-3"></p>
             <ul id="offers-items" class="space-y-3" aria-busy="true"></ul>

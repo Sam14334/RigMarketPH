@@ -43,11 +43,15 @@ function offers_inbox_action(): never
     $productId = listing_integer($_GET['product_id'] ?? null);
     $beforeId = listing_integer($_GET['before_id'] ?? null);
     $offerId = listing_integer($_GET['offer_id'] ?? null);
+    $history = $_GET['history'] ?? null;
     if ((isset($_GET['product_id']) && $productId === null) || (isset($_GET['before_id']) && $beforeId === null)) {
         api_error('Invalid listing or pagination cursor.', 422);
     }
     if (isset($_GET['offer_id']) && $offerId === null) {
         api_error('Invalid offer.', 422);
+    }
+    if ($history !== null && ($history !== 'removed' || $productId !== null || $offerId !== null)) {
+        api_error('Invalid offer history filter.', 422);
     }
 
     $arguments = [
@@ -58,7 +62,21 @@ function offers_inbox_action(): never
     if ($offerId !== null) {
         $arguments['p_offer_id'] = $offerId;
     }
+    if ($history === 'removed') {
+        $arguments['p_removed_only'] = true;
+    }
     offer_rpc('offers_inbox', $arguments);
+}
+
+function offers_listing_groups_action(): never
+{
+    $actorId = require_offer_viewer('GET');
+    $beforeId = listing_integer($_GET['before_id'] ?? null);
+    if (isset($_GET['before_id']) && $beforeId === null) {
+        api_error('Invalid pagination cursor.', 422);
+    }
+
+    offer_rpc('offers_listing_groups', ['p_actor_id' => $actorId, 'p_before_id' => $beforeId]);
 }
 
 function offer_mutation_action(string $action): never
