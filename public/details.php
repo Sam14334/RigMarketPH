@@ -1,6 +1,7 @@
 <?php
 require_once dirname(__DIR__) . '/app/layout.php';
 require_once dirname(__DIR__) . '/app/offer_dialog.php';
+require_once dirname(__DIR__) . '/app/reservation_dialog.php';
 $pageTitle = 'Listing Details';
 ?>
 <!DOCTYPE html>
@@ -63,6 +64,13 @@ $pageTitle = 'Listing Details';
                 
                 <h1 id="detail-title" class="text-3xl md:text-4xl font-bold text-white mb-2 leading-tight"></h1>
                 <p id="detail-price" class="text-3xl font-extrabold text-brand mb-6"></p>
+
+                <section id="listing-reservation" aria-label="Listing reservation" class="hidden mb-4">
+                    <p id="listing-reservation-summary" class="hidden text-sm font-semibold text-yellow-300" role="status"></p>
+                    <button id="manage-reservation" type="button"
+                            class="hidden mt-2 px-3 py-2 rounded-lg border border-slate-600 text-sm font-semibold hover:bg-slate-700"></button>
+                    <p id="listing-reservation-feedback" class="mt-2 text-sm text-slate-300" role="status"></p>
+                </section>
 
                 <section id="listing-offers-panel" aria-labelledby="listing-offers-heading"
                          class="hidden bg-slate-900 border border-slate-700 rounded-xl p-4 mb-6">
@@ -170,6 +178,7 @@ $pageTitle = 'Listing Details';
 
     <?php marketplace_report_dialog(); ?>
     <?php marketplace_offer_dialog(); ?>
+    <?php marketplace_reservation_dialog(); ?>
 
     <!-- scripts -->
     <?php site_scripts(); ?>

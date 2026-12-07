@@ -22,6 +22,7 @@ import {
 import { initReportDialog } from './report.js';
 import { initListingOffer } from './offers.js?v=20261208-1';
 import { getSession, request } from '../core/api.js';
+import { initListingReservation } from '../components/reservation.js?v=20261208-1';
 
 function renderGallery(product) {
     const mediaItems = [...(product.listing_images ?? [])].sort((a, b) => {
@@ -145,9 +146,14 @@ export async function initDetails() {
     }
     $('#detail-location span').text(product.location);
 
-    const status = listingStatus(product.status);
     const statusClasses = { Available: 'bg-green-500', Reserved: 'bg-yellow-500', Sold: 'bg-red-600' };
-    $('#detail-status').text(status).addClass(statusClasses[status] || 'bg-slate-800 text-white');
+    const renderStatus = value => {
+        const status = listingStatus(value);
+        $('#detail-status').text(status).removeClass(Object.values(statusClasses).join(' ') + ' bg-slate-800')
+            .addClass(statusClasses[status] || 'bg-slate-800');
+        if (status !== 'Available') $('#make-offer').addClass('hidden');
+    };
+    renderStatus(product.status);
     $('#chat-seller-btn').attr('href', 'chat.php?id=' + id);
     renderGallery(product);
     $('#details-container').removeClass('hidden');
@@ -157,6 +163,10 @@ export async function initDetails() {
     }
     void getSession().then(user => {
         initListingOffer(product, user);
+        initListingReservation(product, user, {
+            onStatusChange: renderStatus,
+            openOnLoad: new URLSearchParams(window.location.search).get('reserve') === '1',
+        });
         if (user?.role === 'admin') return;
 
         const reportButton = document.querySelector('#report-listing-btn');

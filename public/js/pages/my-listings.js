@@ -88,8 +88,14 @@ export async function initMyListings() {
         const $delete = deleteButton(listing, $row, false);
         const $select = $('<select class="bg-slate-700 border border-slate-600 rounded px-2 py-1.5 disabled:opacity-50">')
             .attr({ 'data-listing-status': '', 'aria-label': 'Status for ' + listing.title });
+        const reservationUrl = 'details.php?' + new URLSearchParams({ id: listing.id, reserve: '1' });
         LISTING_STATUSES.forEach(value => $('<option>').val(value).text(value).appendTo($select));
         $select.val(status).on('change', async function () {
+            if ($select.val() === 'Reserved' && status !== 'Sold') {
+                $select.val(status);
+                window.location.assign(reservationUrl);
+                return;
+            }
             $select.add($delete).prop('disabled', true);
             showError();
             $status.text('');
@@ -97,7 +103,10 @@ export async function initMyListings() {
                 const result = await listingMutation('set_listing_status', { id: listing.id, status: $select.val() });
                 status = result.data.status;
                 await loadPage(requestedPage);
-                if (!$error.text()) $status.text('Listing marked ' + status + '.');
+                if (!$error.text()) {
+                    $status.text(status === 'Reserved' ? 'Listing reserved. Use Manage reservation to assign a buyer.'
+                        : 'Listing marked ' + status + '.');
+                }
             } catch (error) {
                 showError(error.message);
             } finally {
@@ -110,6 +119,7 @@ export async function initMyListings() {
             $('<a class="text-slate-300 hover:underline">').attr('href', 'details.php?id=' + listing.id).text('View'),
             $('<a class="text-slate-300 hover:underline">').attr('href', 'offers.php?product_id=' + listing.id).text('Offers'),
             $('<a class="text-brand hover:underline">').attr('href', 'listing.php?edit=' + listing.id).text('Edit'),
+            status === 'Reserved' ? $('<a class="text-slate-300 hover:underline">').attr('href', reservationUrl).text('Manage reservation') : null,
             $delete
         ));
     }
