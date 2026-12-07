@@ -93,7 +93,7 @@ function offers_listing_groups_action(): never
     offer_rpc('offers_listing_groups', offer_side_filter(['p_actor_id' => $actorId, 'p_before_id' => $beforeId]));
 }
 
-function offer_mutation_action(string $action): never
+function require_offer_mutation_user(): int
 {
     $actorId = require_offer_viewer('POST');
     $token = $_SESSION['offer_csrf'] ?? null;
@@ -101,6 +101,12 @@ function offer_mutation_action(string $action): never
         api_error('Your offer session expired. Reload the page and try again.', 403);
     }
 
+    return $actorId;
+}
+
+function offer_mutation_action(string $action): never
+{
+    $actorId = require_offer_mutation_user();
     $body = post_body();
     $productId = $action === 'create' ? listing_integer($body['product_id'] ?? null) : null;
     $sellerId = $action === 'create' ? listing_integer($body['seller_id'] ?? null) : null;

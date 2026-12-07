@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/app/listings.php';
 require_once dirname(__DIR__) . '/app/sellers.php';
 require_once dirname(__DIR__) . '/app/chat.php';
 require_once dirname(__DIR__) . '/app/offers.php';
+require_once dirname(__DIR__) . '/app/reservations.php';
 require_once dirname(__DIR__) . '/app/moderation.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -45,6 +46,9 @@ try {
         'chat_send' => chat_send_action(),
         'offer_token' => offer_token_action(),
         'offers_inbox' => offers_inbox_action(),
+        'listing_reservation' => listing_reservation_action(),
+        'listing_reservation_candidates' => listing_reservation_candidates_action(),
+        'reserve_listing' => reserve_listing_action(),
         'offers_listing_groups' => offers_listing_groups_action(),
         'create_offer' => offer_mutation_action('create'),
         'counter_offer' => offer_mutation_action('counter'),
