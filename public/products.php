@@ -8,6 +8,122 @@ $activePage = 'products.php';
 <html lang="en">
 <head>
     <?php page_head($pageTitle); ?>
+    <style>
+        /* Location dropdown bar: custom dark scrollbar for the city list */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 7px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #0f172a;
+            border-radius: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #D2232A;
+        }
+
+        /* Location dropdown: show exactly 4 items (4 x 40px + 12px padding + 2px border) with smooth fade reveal */
+        #market-location-menu {
+            background-color: #1e293b;
+            max-height: 174px;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-6px);
+            pointer-events: none;
+            transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0.2s ease-out;
+        }
+        #market-location-menu.location-menu-open {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+        #market-location-menu .location-option {
+            height: 40px;
+            box-sizing: border-box;
+        }
+        #market-location-menu .location-option > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding-right: 0.5rem;
+        }
+        @keyframes locationOptionFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-4px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        #market-location-menu.location-menu-open .location-option.location-option-reveal {
+            animation: locationOptionFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+        }
+
+        /* Sort dropdown: smooth fade + slide reveal synced with hidden #sort-select */
+        #custom-sort-btn {
+            min-width: 210px;
+        }
+        #custom-sort-btn:focus-visible,
+        #custom-sort-btn.sort-btn-open {
+            border-color: #D2232A;
+        }
+        #custom-sort-menu {
+            position: absolute;
+            right: 0;
+            top: 100%;
+            margin-top: 0.5rem;
+            min-width: 100%;
+            width: max-content;
+            background-color: #1e293b;
+            z-index: 40;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-6px);
+            pointer-events: none;
+            transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0.2s ease-out;
+        }
+        #custom-sort-menu.sort-menu-open {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+        #custom-sort-menu .sort-option {
+            height: 40px;
+            box-sizing: border-box;
+            white-space: nowrap;
+        }
+        #custom-sort-menu.sort-menu-open .sort-option.sort-option-reveal {
+            animation: locationOptionFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+        }
+
+        /* Product cards: fade and slide up when filtering or paginating */
+        @keyframes listingFadeSlideUp {
+            0% {
+                opacity: 0;
+                transform: translateY(14px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .listing-card-animate {
+            animation: listingFadeSlideUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+            will-change: transform, opacity;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .listing-card-animate, #market-location-menu .location-option.location-option-reveal, #custom-sort-menu .sort-option.sort-option-reveal { animation: none !important; }
+            * { transition-duration: 0.01ms !important; }
+        }
+    </style>
 </head>
 <body data-page="products" class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
 
@@ -31,7 +147,7 @@ $activePage = 'products.php';
                     <button type="button" data-location-toggle aria-label="Toggle Philippine cities list" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-brand p-1 focus:outline-none">
                         <i class="fas fa-chevron-down text-xs transition-transform duration-200" data-location-arrow></i>
                     </button>
-                    <div id="market-location-menu" data-location-menu role="listbox" class="hidden absolute left-0 right-0 top-full mt-2 bg-slate-800 border border-slate-700 rounded-lg shadow-2xl py-1.5 z-50 max-h-60 overflow-y-auto text-left" style="scrollbar-width: thin; scrollbar-color: #475569 #1e293b;"></div>
+                    <div id="market-location-menu" data-location-menu data-animated-menu="true" role="listbox" class="custom-scrollbar absolute left-0 right-0 top-full mt-2 bg-slate-800 border border-slate-700 rounded-lg shadow-2xl py-1.5 z-50 overflow-y-auto text-left" style="scrollbar-width: thin; scrollbar-color: #475569 #1e293b;"></div>
                 </div>
                 <button type="submit" class="bg-brand hover:bg-brandDark text-white font-bold py-3 px-8 mt-2 md:mt-0 rounded-md transition w-full md:w-auto shadow-md">
                     Search
@@ -66,7 +182,7 @@ $activePage = 'products.php';
                 <h3 class="font-semibold text-slate-300 mb-2">Condition</h3>
                 <div class="space-y-2 text-sm">
                     <?php foreach (CONDITIONS as $condition): ?>
-                        <label class="flex items-center"><input type="checkbox" class="filter-condition mr-2 rounded text-brand" value="<?= escape($condition) ?>"> <?= escape($condition) ?></label>
+                        <label class="flex items-center cursor-pointer text-slate-300 hover:text-white transition-colors"><input type="checkbox" class="filter-condition mr-2 rounded text-brand" value="<?= escape($condition) ?>"> <?= escape($condition) ?></label>
                     <?php endforeach; ?>
                 </div>
             </div>
@@ -81,11 +197,18 @@ $activePage = 'products.php';
         <main class="w-full md:w-3/4">
             <div class="flex justify-between items-center mb-6">
                 <h1 id="market-results-title" class="text-2xl font-bold text-white">All Results</h1>
-                <select id="sort-select" class="bg-slate-700 text-white border border-slate-600 rounded p-2 text-sm focus:outline-none focus:border-brand">
-                    <option value="newest">Sort by: Newest</option>
-                    <option value="price-asc">Sort by: Price (Low to High)</option>
-                    <option value="price-desc">Sort by: Price (High to Low)</option>
-                </select>
+                <div id="custom-sort-wrapper" class="relative">
+                    <select id="sort-select" class="hidden" aria-hidden="true" tabindex="-1">
+                        <option value="newest">Sort by: Newest</option>
+                        <option value="price-asc">Sort by: Price (Low to High)</option>
+                        <option value="price-desc">Sort by: Price (High to Low)</option>
+                    </select>
+                    <button type="button" id="custom-sort-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="custom-sort-menu" class="bg-slate-700 text-white border border-slate-600 rounded px-3 py-2 text-sm flex items-center justify-between gap-3 cursor-pointer focus:outline-none transition-colors">
+                        <span id="custom-sort-label">Sort by: Newest</span>
+                        <i id="custom-sort-arrow" class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200"></i>
+                    </button>
+                    <div id="custom-sort-menu" role="listbox" class="border border-slate-700 rounded-lg shadow-2xl py-1.5 text-left"></div>
+                </div>
             </div>
 
             <div id="products-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>

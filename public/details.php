@@ -69,9 +69,9 @@ $pageTitle = 'Listing Details';
                                 <i class="fas fa-map-marker-alt text-red-500 mr-2"></i> <span></span>
                             </p>
                         </div>
-                        <button id="chat-seller-btn" class="bg-brand text-white px-6 py-3 rounded-lg font-bold hover:bg-brandDark transition shadow-md flex items-center">
-                            <i class="fas fa-comment-dots mr-2"></i> Chat
-                        </button>
+                        <a id="chat-seller-btn" href="chat.php" class="bg-brand text-white px-6 py-3 rounded-lg font-bold hover:bg-brandDark transition shadow-md flex items-center">
+                            <i class="fas fa-comment-dots mr-2" aria-hidden="true"></i> Message seller
+                        </a>
                     </div>
                 </div>
             </div>

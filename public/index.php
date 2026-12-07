@@ -76,10 +76,50 @@ $activePage = 'index.php';
             will-change: transform, opacity;
         }
 
+        /* Location dropdown: show exactly 4 items (4 x 40px + 12px padding + 2px border) with smooth fade reveal */
+        #home-location-menu {
+            background-color: #1e293b;
+            max-height: 174px;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-6px);
+            pointer-events: none;
+            transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0.2s ease-out;
+        }
+        #home-location-menu.location-menu-open {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+        #home-location-menu .location-option {
+            height: 40px;
+            box-sizing: border-box;
+        }
+        #home-location-menu .location-option > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding-right: 0.5rem;
+        }
+        @keyframes locationOptionFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-4px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        #home-location-menu.location-menu-open .location-option.location-option-reveal {
+            animation: locationOptionFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+        }
+
         /* Accessibility: disable animations and smooth scrolling if the user prefers reduced motion */
         @media (prefers-reduced-motion: reduce) {
             html { scroll-behavior: auto; }
-            .listing-card-animate, .skeleton-block { animation: none !important; }
+            .listing-card-animate, .skeleton-block, #home-location-menu .location-option.location-option-reveal { animation: none !important; }
             * { transition-duration: 0.01ms !important; }
         }
     </style>
@@ -115,7 +155,7 @@ $activePage = 'index.php';
                     <button type="button" data-location-toggle aria-label="Toggle Philippine cities list" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-brand p-1 focus:outline-none">
                         <i class="fas fa-chevron-down text-xs transition-transform duration-200" data-location-arrow></i>
                     </button>
-                    <div id="home-location-menu" data-location-menu role="listbox" class="custom-scrollbar hidden absolute left-0 right-0 top-full mt-2 bg-slate-800/98 backdrop-blur-md border border-slate-700 rounded-lg shadow-2xl py-1.5 z-50 max-h-60 overflow-y-auto text-left" style="scrollbar-width: thin; scrollbar-color: #475569 #1e293b;"></div>
+                    <div id="home-location-menu" data-location-menu data-animated-menu="true" role="listbox" class="custom-scrollbar absolute left-0 right-0 top-full mt-2 bg-slate-800 border border-slate-700 rounded-lg shadow-2xl py-1.5 z-50 overflow-y-auto text-left" style="scrollbar-width: thin; scrollbar-color: #475569 #1e293b;"></div>
                 </div>
                 <button type="submit" class="bg-brand hover:bg-brandDark text-white font-bold py-3 px-8 mt-2 md:mt-0 rounded-md transition w-full md:w-auto shadow-lg">
                     Search

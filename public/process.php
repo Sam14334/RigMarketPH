@@ -35,6 +35,20 @@ function redirect(string $url, int $status = 303): never
 
 function submit_login(): never
 {
+    header('Cache-Control: private, no-store');
+    $sessionId = $_COOKIE[session_name()] ?? null;
+    $submittedToken = $_POST['login_csrf'] ?? null;
+    if (!is_string($sessionId) || !preg_match('/^[A-Za-z0-9,-]{1,256}$/D', $sessionId)
+        || !is_string($submittedToken) || !preg_match('/^[a-f0-9]{64}$/D', $submittedToken)) {
+        reject_login_form();
+    }
+
+    $started = session_start(['use_strict_mode' => true]);
+    $expectedToken = $_SESSION['login_csrf'] ?? null;
+    if (!$started || !is_string($expectedToken) || !hash_equals($expectedToken, $submittedToken)) {
+        reject_login_form();
+    }
+
     $email = input_text($_POST, 'email');
     $password = $_POST['password'] ?? '';
 
@@ -49,6 +63,12 @@ function submit_login(): never
 
     start_user_session($user);
     redirect('index.php?login=success');
+}
+
+function reject_login_form(): never
+{
+    http_response_code(403);
+    render_result('Login Form Expired', 'error', 'Please open the login page and try again.', 'Try Again', 'login.php');
 }
 
 function submit_register(): never
@@ -211,7 +231,7 @@ function submit_contact(): never
 function submit_logout(): never
 {
     end_user_session();
-    redirect('index.php');
+    redirect('index.php?logout=success');
 }
 
 function account_by_email(string $email, string $fields): ?array
@@ -273,9 +293,10 @@ function send_account_email(string $email, string $subject, string $text, string
 
 function authenticate(string $email, string $password): ?array
 {
-    $user = account_by_email($email, 'id,name,email,password')[0] ?? null;
+    $fields = 'id,name,email,password,roles(name)';
+    $user = account_by_email($email, $fields)[0] ?? null;
     if ($user === null && $email !== strtolower($email)) {
-        $user = account_by_email(strtolower($email), 'id,name,email,password')[0] ?? null;
+        $user = account_by_email(strtolower($email), $fields)[0] ?? null;
     }
     if ($user === null) {
         return null;
@@ -297,13 +318,21 @@ function authenticate(string $email, string $password): ?array
         );
     }
 
-    return ['id' => (int) $user['id'], 'name' => $user['name'], 'email' => $user['email']];
+    return [
+        'id' => (int) $user['id'],
+        'name' => $user['name'],
+        'email' => $user['email'],
+        'role' => $user['roles']['name'] ?? 'user',
+    ];
 }
 
 function start_user_session(array $user): void
 {
-    session_start();
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        session_start(['use_strict_mode' => true]);
+    }
     session_regenerate_id(true);
+    unset($_SESSION['login_csrf'], $_SESSION['listing_csrf'], $_SESSION['chat_csrf']);
     $_SESSION['user'] = $user;
 }
 
