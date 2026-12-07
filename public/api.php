@@ -5,6 +5,7 @@ require_once dirname(__DIR__) . '/app/db.php';
 require_once dirname(__DIR__) . '/app/data.php';
 require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/listings.php';
+require_once dirname(__DIR__) . '/app/sellers.php';
 require_once dirname(__DIR__) . '/app/chat.php';
 require_once dirname(__DIR__) . '/app/offers.php';
 require_once dirname(__DIR__) . '/app/moderation.php';
@@ -30,6 +31,7 @@ try {
         'categories' => categories_action(),
         'products' => products_action(),
         'product' => product_action(),
+        'seller_profile' => seller_profile_action(),
         'sign_upload' => sign_upload_action(),
         'create_listing' => create_listing_action(),
         'my_listings' => my_listings_action(),

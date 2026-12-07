@@ -135,7 +135,14 @@ export async function initDetails() {
     $('#detail-date').text('Posted on: ' + (product.date_posted || product.datePosted || 'Unknown date'));
     $('#detail-condition').text(product.condition);
     $('#detail-brand').text(product.brand || 'Other');
-    $('#detail-seller').text(product.seller_name || product.sellerName || 'Anonymous User');
+    const sellerName = product.seller_name || product.sellerName || 'Anonymous User';
+    const sellerId = Number(product.user_id);
+    $('#detail-seller').text(sellerName);
+    if (!moderationView && Number.isSafeInteger(sellerId) && sellerId > 0) {
+        const href = 'seller.php?id=' + sellerId;
+        $('#detail-seller').replaceWith($('<a id="detail-seller" class="hover:underline">').attr('href', href).text(sellerName));
+        $('#detail-seller-profile').attr('href', href).removeClass('hidden');
+    }
     $('#detail-location span').text(product.location);
 
     const status = listingStatus(product.status);
