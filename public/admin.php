@@ -13,22 +13,844 @@ try {
     render_result('Service Unavailable', 'error', 'The database connection is not configured.', 'Back to Home', 'index.php');
 }
 
-$pageTitle = 'Admin';
+$pageTitle = 'Admin Dashboard';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <?php page_head($pageTitle); ?>
+    <style>
+        /* Custom dark scrollbars */
+        .custom-scrollbar::-webkit-scrollbar { width: 7px; height: 7px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #0f172a; border-radius: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #475569; border-radius: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #D2232A; }
+
+        /* Page entry reveal */
+        @keyframes admFadeSlideDown {
+            0% { opacity: 0; transform: translateY(-12px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+        .adm-reveal {
+            animation: admFadeSlideDown 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .adm-tabular {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Header */
+        .adm-page-header {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            margin-bottom: 1.75rem;
+        }
+        @media (min-width: 768px) {
+            .adm-page-header {
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+            }
+        }
+        .adm-header-left {
+            display: flex;
+            align-items: flex-start;
+            gap: 1rem;
+        }
+        .adm-icon-badge {
+            width: 46px;
+            height: 46px;
+            border-radius: 10px;
+            background: rgba(210, 35, 42, 0.14);
+            border: 1px solid rgba(210, 35, 42, 0.38);
+            color: #D2232A;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+        .adm-header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.65rem;
+        }
+        .adm-demo-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.42rem 0.8rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #cbd5e1;
+            background-color: #1e293b;
+            border: 1px solid #334155;
+        }
+        .adm-demo-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 9999px;
+            background-color: #10b981;
+        }
+
+        /* Summary KPI Grid */
+        .adm-kpi-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1rem;
+            margin-bottom: 1.75rem;
+        }
+        @media (min-width: 640px) {
+            .adm-kpi-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (min-width: 1024px) {
+            .adm-kpi-grid { grid-template-columns: repeat(4, 1fr); }
+        }
+        .adm-kpi-card {
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.25rem;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+            text-align: left;
+            width: 100%;
+            cursor: pointer;
+            transition: border-color 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+        }
+        .adm-kpi-card:hover {
+            border-color: #475569;
+            background-color: #243247;
+            transform: translateY(-2px);
+        }
+        .adm-kpi-card:focus-visible {
+            outline: 2px solid #D2232A;
+            outline-offset: 2px;
+        }
+        .adm-kpi-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+            margin-bottom: 0.35rem;
+        }
+        .adm-kpi-value {
+            font-size: 1.85rem;
+            font-weight: 800;
+            color: #ffffff;
+            line-height: 1.1;
+            margin-bottom: 0.35rem;
+        }
+        .adm-kpi-sub {
+            font-size: 0.78rem;
+            color: #94a3b8;
+        }
+        .adm-kpi-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+        .adm-kpi-icon-sky { background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.3); color: #38bdf8; }
+        .adm-kpi-icon-emerald { background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.3); color: #34d399; }
+        .adm-kpi-icon-brand { background: rgba(210, 35, 42, 0.15); border: 1px solid rgba(210, 35, 42, 0.35); color: #f87171; }
+        .adm-kpi-icon-amber { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; }
+
+        /* Toast Banner */
+        .adm-toast {
+            margin-bottom: 1.25rem;
+            padding: 0.85rem 1.1rem;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+        .adm-toast.hidden { display: none; }
+        .adm-toast-success { background: rgba(6, 78, 59, 0.45); border-color: rgba(16, 185, 129, 0.5); color: #a7f3d0; }
+        .adm-toast-warning { background: rgba(120, 53, 15, 0.45); border-color: rgba(245, 158, 11, 0.5); color: #fde68a; }
+        .adm-toast-danger { background: rgba(127, 29, 29, 0.45); border-color: rgba(239, 68, 68, 0.5); color: #fecaca; }
+
+        /* Workspace Card & Tabs */
+        .adm-workspace {
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            overflow: visible;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+        }
+        .adm-tab-bar-wrap {
+            background-color: rgba(15, 23, 42, 0.6);
+            border-bottom: 1px solid #334155;
+            padding: 0.65rem 1rem;
+            border-top-left-radius: 12px;
+            border-top-right-radius: 12px;
+            overflow-x: auto;
+        }
+        .adm-tab-bar {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .adm-tab-pill {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            border-radius: 8px;
+            background-color: rgba(210, 35, 42, 0.16);
+            box-shadow: inset 0 0 0 1px rgba(210, 35, 42, 0.42);
+            pointer-events: none;
+            z-index: 0;
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .adm-tab-btn {
+            position: relative;
+            z-index: 1;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.55rem 0.95rem;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #94a3b8;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: color 0.18s ease;
+        }
+        .adm-tab-btn:hover { color: #ffffff; }
+        .adm-tab-btn.adm-tab-active { color: #ffffff; }
+        .adm-tab-btn.adm-tab-active i { color: #D2232A; }
+        .adm-tab-count {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 0.1rem 0.5rem;
+            border-radius: 9999px;
+            background-color: #334155;
+            color: #e2e8f0;
+        }
+        .adm-tab-btn.adm-tab-active .adm-tab-count {
+            background-color: rgba(210, 35, 42, 0.25);
+            color: #fecaca;
+        }
+
+        /* Panel Content & Filter Toolbar */
+        .adm-panel {
+            padding: 1.5rem;
+        }
+        .adm-panel.hidden { display: none; }
+        @keyframes admPanelFade {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .adm-panel-enter {
+            animation: admPanelFade 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .adm-toolbar {
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+            margin-bottom: 1.25rem;
+        }
+        @media (min-width: 768px) {
+            .adm-toolbar {
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+            }
+        }
+        .adm-filter-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+        }
+        .adm-pill-btn {
+            padding: 0.4rem 0.8rem;
+            border-radius: 9999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            color: #cbd5e1;
+            cursor: pointer;
+            transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+        }
+        .adm-pill-btn:hover {
+            border-color: #64748b;
+            color: #ffffff;
+        }
+        .adm-pill-btn.adm-pill-active {
+            background-color: #D2232A;
+            border-color: #D2232A;
+            color: #ffffff;
+        }
+        .adm-search-wrap {
+            position: relative;
+            width: 100%;
+        }
+        @media (min-width: 768px) {
+            .adm-search-wrap { width: 270px; }
+        }
+        .adm-search-icon {
+            position: absolute;
+            left: 0.8rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94a3b8;
+            font-size: 0.8rem;
+            pointer-events: none;
+        }
+        .adm-search-input {
+            width: 100%;
+            min-height: 40px;
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 0.5rem 0.8rem 0.5rem 2.2rem;
+            font-size: 0.875rem;
+            color: #ffffff;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+        .adm-search-input::placeholder { color: #64748b; }
+        .adm-search-input:focus {
+            outline: none;
+            border-color: #D2232A;
+            box-shadow: 0 0 0 1px #D2232A;
+        }
+
+        /* Tables */
+        .adm-table-wrap {
+            overflow-x: auto;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            background-color: rgba(15, 23, 42, 0.45);
+        }
+        .adm-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            min-width: 680px;
+        }
+        .adm-table thead {
+            background-color: #0f172a;
+            border-bottom: 1px solid #334155;
+        }
+        .adm-table th {
+            padding: 0.8rem 1rem;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+        }
+        .adm-table td {
+            padding: 0.9rem 1rem;
+            font-size: 0.875rem;
+            color: #cbd5e1;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.7);
+            vertical-align: middle;
+        }
+        .adm-table tbody tr:last-child td { border-bottom: 0; }
+        .adm-table tbody tr { transition: background-color 0.15s ease; }
+        .adm-table tbody tr:hover { background-color: rgba(30, 41, 59, 0.75); }
+
+        /* Badges */
+        .adm-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.2rem 0.6rem;
+            border-radius: 9999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .adm-badge-dot { width: 6px; height: 6px; border-radius: 9999px; }
+        .adm-badge-emerald { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+        .adm-badge-emerald .adm-badge-dot { background: #34d399; }
+        .adm-badge-amber { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+        .adm-badge-amber .adm-badge-dot { background: #fbbf24; }
+        .adm-badge-sky { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+        .adm-badge-sky .adm-badge-dot { background: #38bdf8; }
+        .adm-badge-red { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+        .adm-badge-red .adm-badge-dot { background: #f87171; }
+        .adm-badge-brand { background: rgba(210, 35, 42, 0.18); color: #fca5a5; border: 1px solid rgba(210, 35, 42, 0.45); }
+        .adm-badge-slate { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+        /* Action Buttons */
+        .adm-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            padding: 0.45rem 0.8rem;
+            border-radius: 7px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+        }
+        .adm-btn-neutral { background: #334155; color: #f1f5f9; border: 1px solid #475569; }
+        .adm-btn-neutral:hover { background: #475569; color: #ffffff; }
+        .adm-btn-brand { background: #D2232A; color: #ffffff; border: 1px solid #D2232A; }
+        .adm-btn-brand:hover { background: #A81C21; border-color: #A81C21; }
+        .adm-btn-amber { background: rgba(245, 158, 11, 0.14); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+        .adm-btn-amber:hover { background: #d97706; color: #ffffff; border-color: #d97706; }
+        .adm-btn-danger { background: rgba(239, 68, 68, 0.14); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+        .adm-btn-danger:hover { background: #dc2626; color: #ffffff; border-color: #dc2626; }
+        .adm-btn-success { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+        .adm-btn-success:hover { background: #059669; color: #ffffff; border-color: #059669; }
+
+        /* Report & Support Cards */
+        .adm-queue-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+        }
+        .adm-report-card {
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 1.15rem 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            transition: border-color 0.16s ease;
+        }
+        .adm-report-card:hover { border-color: #475569; }
+        @media (min-width: 900px) {
+            .adm-report-card {
+                flex-direction: row;
+                align-items: flex-start;
+                justify-content: space-between;
+            }
+        }
+        .adm-target-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.45rem 0.75rem;
+            border-radius: 8px;
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            font-size: 0.8rem;
+            color: #e2e8f0;
+            margin-top: 0.5rem;
+        }
+        .adm-target-thumb {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            object-fit: cover;
+            background-color: #334155;
+            flex-shrink: 0;
+        }
+        .adm-card-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem;
+            flex-shrink: 0;
+        }
+
+        /* Custom animated ticket status dropdown */
+        .adm-select-wrap { position: relative; min-width: 145px; }
+        .adm-select-btn {
+            width: 100%;
+            min-height: 36px;
+            padding: 0.4rem 0.75rem;
+            border-radius: 7px;
+            background-color: #1e293b;
+            border: 1px solid #475569;
+            color: #f1f5f9;
+            font-size: 0.8rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            cursor: pointer;
+            transition: border-color 0.16s ease;
+        }
+        .adm-select-btn:hover,
+        .adm-select-btn.adm-select-open { border-color: #D2232A; }
+        .adm-select-menu {
+            position: absolute;
+            right: 0;
+            top: 100%;
+            margin-top: 0.35rem;
+            min-width: 100%;
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            box-shadow: 0 16px 32px rgba(0, 0, 0, 0.45);
+            padding: 0.3rem 0;
+            z-index: 45;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-5px);
+            pointer-events: none;
+            transition: opacity 0.18s ease-out, transform 0.18s ease-out, visibility 0.18s ease-out;
+        }
+        .adm-select-menu.adm-select-menu-open {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+        .adm-select-opt {
+            padding: 0.48rem 0.8rem;
+            font-size: 0.8rem;
+            color: #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            cursor: pointer;
+            transition: background-color 0.14s ease, color 0.14s ease;
+        }
+        .adm-select-opt:hover { background-color: #334155; color: #ffffff; }
+
+        /* Empty States */
+        .adm-empty-state {
+            text-align: center;
+            padding: 3rem 1.25rem;
+            background-color: rgba(15, 23, 42, 0.5);
+            border: 1px dashed #334155;
+            border-radius: 10px;
+            color: #94a3b8;
+        }
+
+        /* Modals */
+        .adm-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 70;
+            background-color: rgba(2, 6, 23, 0.8);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.18s ease-out, visibility 0.18s ease-out;
+        }
+        .adm-modal-backdrop.adm-modal-open {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+        }
+        .adm-modal-card {
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 520px;
+            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+            overflow: hidden;
+            transform: translateY(8px) scale(0.98);
+            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .adm-modal-backdrop.adm-modal-open .adm-modal-card {
+            transform: translateY(0) scale(1);
+        }
+        .adm-modal-header {
+            padding: 1.15rem 1.4rem;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+        .adm-modal-body {
+            padding: 1.35rem 1.4rem;
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+        .adm-modal-footer {
+            padding: 1rem 1.4rem;
+            border-top: 1px solid #334155;
+            background-color: rgba(15, 23, 42, 0.45);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 0.6rem;
+        }
+        .adm-textarea {
+            width: 100%;
+            min-height: 88px;
+            background-color: #0f172a;
+            border: 1px solid #475569;
+            border-radius: 8px;
+            padding: 0.65rem 0.85rem;
+            color: #ffffff;
+            font-size: 0.875rem;
+            resize: vertical;
+        }
+        .adm-textarea:focus {
+            outline: none;
+            border-color: #D2232A;
+            box-shadow: 0 0 0 1px #D2232A;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .adm-reveal, .adm-panel-enter { animation: none !important; }
+            .adm-tab-pill, .adm-select-menu, .adm-modal-backdrop, .adm-modal-card, .adm-kpi-card { transition: none !important; }
+        }
+    </style>
 </head>
 <body data-page="admin" class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
     <?php site_navigation('admin.php'); ?>
 
-    <main class="container mx-auto px-4 py-10 flex-grow">
-        <div class="max-w-2xl mx-auto bg-slate-800 rounded-lg border border-slate-700 p-6 md:p-8">
-            <h1 class="text-2xl font-bold text-white mb-2">Admin</h1>
-            <p class="text-slate-300">Admin tools are coming soon.</p>
+    <main class="container mx-auto max-w-6xl px-4 py-8 flex-grow adm-reveal">
+        <!-- Page Header -->
+        <header class="adm-page-header">
+            <div class="adm-header-left">
+                <span class="adm-icon-badge" aria-hidden="true">
+                    <i class="fas fa-user-shield"></i>
+                </span>
+                <div>
+                    <h1 class="text-2xl md:text-3xl font-bold text-white leading-tight">Admin Dashboard</h1>
+                    <p class="text-sm text-slate-400 mt-1">Review reported items and support tickets, moderate listings, and manage community accounts.</p>
+                </div>
+            </div>
+            <div class="adm-header-actions">
+                <span class="adm-demo-pill" title="Interactive UI preview using sample data until backend admin endpoints are wired">
+                    <span class="adm-demo-dot" aria-hidden="true"></span>
+                    <span>UI Preview &bull; Sample Data</span>
+                </span>
+                <button type="button" id="adm-reset-demo" class="adm-btn adm-btn-neutral">
+                    <i class="fas fa-rotate-left text-xs" aria-hidden="true"></i>
+                    <span>Reset Sample Data</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Operational KPI Summary Strip (FR-19 / UC-10) -->
+        <section class="adm-kpi-grid" aria-label="Marketplace operational summary">
+            <button type="button" class="adm-kpi-card" data-jump-tab="users">
+                <div>
+                    <p class="adm-kpi-label">Total Users</p>
+                    <p id="adm-kpi-users" class="adm-kpi-value adm-tabular">0</p>
+                    <p id="adm-kpi-users-sub" class="adm-kpi-sub">Loading…</p>
+                </div>
+                <span class="adm-kpi-icon adm-kpi-icon-sky" aria-hidden="true"><i class="fas fa-users"></i></span>
+            </button>
+
+            <button type="button" class="adm-kpi-card" data-jump-tab="listings" data-jump-filter="Available">
+                <div>
+                    <p class="adm-kpi-label">Active Listings</p>
+                    <p id="adm-kpi-active" class="adm-kpi-value adm-tabular">0</p>
+                    <p id="adm-kpi-active-sub" class="adm-kpi-sub">Loading…</p>
+                </div>
+                <span class="adm-kpi-icon adm-kpi-icon-emerald" aria-hidden="true"><i class="fas fa-tags"></i></span>
+            </button>
+
+            <button type="button" class="adm-kpi-card" data-jump-tab="listings" data-jump-filter="Sold">
+                <div>
+                    <p class="adm-kpi-label">Sold Items</p>
+                    <p id="adm-kpi-sold" class="adm-kpi-value adm-tabular">0</p>
+                    <p class="adm-kpi-sub">Completed deals</p>
+                </div>
+                <span class="adm-kpi-icon adm-kpi-icon-brand" aria-hidden="true"><i class="fas fa-check-double"></i></span>
+            </button>
+
+            <button type="button" class="adm-kpi-card" data-jump-tab="reports" data-jump-filter="Open">
+                <div>
+                    <p class="adm-kpi-label">Open Reports &amp; Tickets</p>
+                    <p id="adm-kpi-open-reports" class="adm-kpi-value adm-tabular">0</p>
+                    <p id="adm-kpi-reports-sub" class="adm-kpi-sub">Needs attention</p>
+                </div>
+                <span class="adm-kpi-icon adm-kpi-icon-amber" aria-hidden="true"><i class="fas fa-flag"></i></span>
+            </button>
+        </section>
+
+        <!-- Action Feedback Toast -->
+        <div id="adm-toast" role="status" class="adm-toast hidden">
+            <div class="flex items-center gap-2.5">
+                <i id="adm-toast-icon" class="fas fa-check-circle" aria-hidden="true"></i>
+                <span id="adm-toast-text"></span>
+            </div>
+            <button type="button" id="adm-toast-close" aria-label="Dismiss notification" class="text-slate-300 hover:text-white cursor-pointer">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
         </div>
+
+        <!-- Tabbed Admin Workspace (FR-15) -->
+        <section class="adm-workspace" aria-label="Admin moderation workspace">
+            <div class="adm-tab-bar-wrap custom-scrollbar">
+                <div class="adm-tab-bar" role="tablist" aria-label="Admin sections">
+                    <span id="adm-tab-pill" class="adm-tab-pill" aria-hidden="true"></span>
+                    <button type="button" role="tab" aria-selected="true" aria-controls="adm-panel-reports" data-adm-tab="reports" class="adm-tab-btn adm-tab-active">
+                        <i class="fas fa-flag text-xs" aria-hidden="true"></i>
+                        <span>Reports &amp; Tickets</span>
+                        <span id="adm-count-reports" class="adm-tab-count adm-tabular">0</span>
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" aria-controls="adm-panel-users" data-adm-tab="users" class="adm-tab-btn">
+                        <i class="fas fa-users text-xs" aria-hidden="true"></i>
+                        <span>Users</span>
+                        <span id="adm-count-users" class="adm-tab-count adm-tabular">0</span>
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" aria-controls="adm-panel-listings" data-adm-tab="listings" class="adm-tab-btn">
+                        <i class="fas fa-microchip text-xs" aria-hidden="true"></i>
+                        <span>Listings</span>
+                        <span id="adm-count-listings" class="adm-tab-count adm-tabular">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- TAB 1: REPORTS & SUPPORT TICKETS QUEUE (FR-16, FR-18, UC-08) -->
+            <div id="adm-panel-reports" role="tabpanel" class="adm-panel">
+                <div class="adm-toolbar">
+                    <div class="adm-filter-pills" id="adm-report-status-filters">
+                        <button type="button" data-report-status="All" class="adm-pill-btn adm-pill-active">All</button>
+                        <button type="button" data-report-status="Open" class="adm-pill-btn">Open</button>
+                        <button type="button" data-report-status="In Progress" class="adm-pill-btn">In Progress</button>
+                        <button type="button" data-report-status="Resolved" class="adm-pill-btn">Resolved</button>
+                        <button type="button" data-report-status="Dismissed" class="adm-pill-btn">Dismissed</button>
+                    </div>
+                    <div class="adm-search-wrap">
+                        <i class="fas fa-search adm-search-icon" aria-hidden="true"></i>
+                        <input type="text" id="adm-reports-search" class="adm-search-input" placeholder="Search reports or tickets…">
+                    </div>
+                </div>
+                <div id="adm-reports-list" class="adm-queue-list"></div>
+            </div>
+
+            <!-- TAB 2: USERS MANAGEMENT (FR-17, UC-09) -->
+            <div id="adm-panel-users" role="tabpanel" class="adm-panel hidden">
+                <div class="adm-toolbar">
+                    <div class="adm-filter-pills" id="adm-user-status-filters">
+                        <button type="button" data-user-status="All" class="adm-pill-btn adm-pill-active">All Users</button>
+                        <button type="button" data-user-status="Active" class="adm-pill-btn">Active</button>
+                        <button type="button" data-user-status="Suspended" class="adm-pill-btn">Suspended</button>
+                        <button type="button" data-user-status="Banned" class="adm-pill-btn">Banned</button>
+                    </div>
+                    <div class="adm-search-wrap">
+                        <i class="fas fa-search adm-search-icon" aria-hidden="true"></i>
+                        <input type="text" id="adm-users-search" class="adm-search-input" placeholder="Search name or email…">
+                    </div>
+                </div>
+                <div class="adm-table-wrap custom-scrollbar">
+                    <table class="adm-table">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Listings</th>
+                                <th>Status</th>
+                                <th class="text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adm-users-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 3: LISTINGS MODERATION (FR-18) -->
+            <div id="adm-panel-listings" role="tabpanel" class="adm-panel hidden">
+                <div class="adm-toolbar">
+                    <div class="adm-filter-pills" id="adm-listing-status-filters">
+                        <button type="button" data-listing-status="All" class="adm-pill-btn adm-pill-active">All Listings</button>
+                        <button type="button" data-listing-status="Available" class="adm-pill-btn">Available</button>
+                        <button type="button" data-listing-status="Reserved" class="adm-pill-btn">Reserved</button>
+                        <button type="button" data-listing-status="Sold" class="adm-pill-btn">Sold</button>
+                    </div>
+                    <div class="adm-search-wrap">
+                        <i class="fas fa-search adm-search-icon" aria-hidden="true"></i>
+                        <input type="text" id="adm-listings-search" class="adm-search-input" placeholder="Search title, seller, city…">
+                    </div>
+                </div>
+                <div class="adm-table-wrap custom-scrollbar">
+                    <table class="adm-table">
+                        <thead>
+                            <tr>
+                                <th>Listing</th>
+                                <th>Seller</th>
+                                <th>Price</th>
+                                <th>Status</th>
+                                <th class="text-right">Moderation</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adm-listings-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
     </main>
+
+    <!-- MODAL 1: Report Review & Decision (UC-08 / Admin Flow) -->
+    <div id="adm-report-modal" class="adm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adm-report-modal-title">
+        <div class="adm-modal-card">
+            <div class="adm-modal-header">
+                <h2 id="adm-report-modal-title" class="text-lg font-bold text-white">Review Report</h2>
+                <button type="button" data-close-modal="adm-report-modal" aria-label="Close report modal" class="text-slate-400 hover:text-white cursor-pointer">
+                    <i class="fas fa-times text-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div id="adm-report-modal-body" class="adm-modal-body custom-scrollbar space-y-4"></div>
+            <div id="adm-report-modal-footer" class="adm-modal-footer"></div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Inspect User Details & Activity (UC-09 / Admin Flow) -->
+    <div id="adm-user-modal" class="adm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adm-user-modal-title">
+        <div class="adm-modal-card">
+            <div class="adm-modal-header">
+                <h2 id="adm-user-modal-title" class="text-lg font-bold text-white">Inspect User</h2>
+                <button type="button" data-close-modal="adm-user-modal" aria-label="Close user modal" class="text-slate-400 hover:text-white cursor-pointer">
+                    <i class="fas fa-times text-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div id="adm-user-modal-body" class="adm-modal-body custom-scrollbar space-y-4"></div>
+            <div id="adm-user-modal-footer" class="adm-modal-footer"></div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Destructive Action Confirmation (Remove / Suspend / Ban) -->
+    <div id="adm-confirm-modal" class="adm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adm-confirm-title">
+        <div class="adm-modal-card">
+            <div class="adm-modal-header">
+                <h2 id="adm-confirm-title" class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fas fa-triangle-exclamation text-red-400" aria-hidden="true"></i>
+                    <span id="adm-confirm-heading">Confirm Action</span>
+                </h2>
+                <button type="button" data-close-modal="adm-confirm-modal" aria-label="Close confirmation dialog" class="text-slate-400 hover:text-white cursor-pointer">
+                    <i class="fas fa-times text-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="adm-modal-body space-y-3">
+                <p id="adm-confirm-message" class="text-sm text-slate-300 leading-relaxed"></p>
+                <div>
+                    <label for="adm-confirm-reason" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Moderation Note (Optional)</label>
+                    <textarea id="adm-confirm-reason" class="adm-textarea" placeholder="Add an internal note explaining this moderation action…"></textarea>
+                </div>
+            </div>
+            <div class="adm-modal-footer">
+                <button type="button" data-close-modal="adm-confirm-modal" class="adm-btn adm-btn-neutral">Cancel</button>
+                <button type="button" id="adm-confirm-submit" class="adm-btn adm-btn-danger">Confirm</button>
+            </div>
+        </div>
+    </div>
 
     <?php site_footer(); ?>
     <?php site_scripts(); ?>

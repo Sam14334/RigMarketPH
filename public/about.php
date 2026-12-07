@@ -7,6 +7,36 @@ $activePage = 'about.php';
 <html lang="en">
 <head>
     <?php page_head($pageTitle); ?>
+    <style>
+        @keyframes aboutFadeSlideDown {
+            0% {
+                opacity: 0;
+                transform: translateY(-22px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .about-reveal {
+            opacity: 0;
+            animation: aboutFadeSlideDown 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            will-change: transform, opacity;
+        }
+        .about-reveal-1 {
+            animation-delay: 0.12s;
+        }
+        .about-reveal-2 {
+            animation-delay: 0.3s;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .about-reveal {
+                opacity: 1;
+                transform: none;
+                animation: none !important;
+            }
+        }
+    </style>
 </head>
 <body data-page="about" class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
 
@@ -23,7 +53,7 @@ $activePage = 'about.php';
 
     <main class="container mx-auto max-w-4xl px-4 py-12 flex-grow">
         <!-- vision -->
-        <section class="bg-slate-800 rounded-lg shadow-sm border border-slate-700 p-8 mb-8">
+        <section class="about-reveal about-reveal-1 bg-slate-800 rounded-lg shadow-sm border border-slate-700 p-8 mb-8">
             <div class="flex items-center mb-4">
                 <i class="fas fa-eye text-3xl text-brand mr-4"></i>
                 <h2 class="text-2xl font-bold text-white">Our Vision</h2>
@@ -37,7 +67,7 @@ $activePage = 'about.php';
         </section>
 
         <!-- safety guidelines -->
-        <section class="bg-slate-800 rounded-lg shadow-sm border border-slate-700 p-8">
+        <section class="about-reveal about-reveal-2 bg-slate-800 rounded-lg shadow-sm border border-slate-700 p-8">
             <div class="flex items-center mb-4">
                 <i class="fas fa-shield-alt text-3xl text-green-500 mr-4"></i>
                 <h2 class="text-2xl font-bold text-white">Safety & Trust</h2>
