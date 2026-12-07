@@ -987,9 +987,12 @@ DROP FUNCTION IF EXISTS public.offers_inbox(INT, INT, INT);
 
 DROP FUNCTION IF EXISTS public.offers_inbox(INT, INT, INT, INT);
 
+DROP FUNCTION IF EXISTS public.offers_inbox(INT, INT, INT, INT, BOOLEAN);
+DROP FUNCTION IF EXISTS public.offers_listing_groups(INT, INT);
+
 CREATE OR REPLACE FUNCTION public.offers_inbox(
     p_actor_id INT, p_product_id INT, p_before_id INT, p_offer_id INT DEFAULT NULL,
-    p_removed_only BOOLEAN DEFAULT FALSE
+    p_removed_only BOOLEAN DEFAULT FALSE, p_side TEXT DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
@@ -997,6 +1000,9 @@ AS $$
 DECLARE
     result JSONB;
 BEGIN
+    IF p_side IS NOT NULL AND p_side NOT IN ('received', 'sent') THEN
+        RETURN jsonb_build_object('ok', false, 'code', 'invalid_input');
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM public.users WHERE id = p_actor_id AND account_status = 'Active') THEN
         RETURN jsonb_build_object('ok', false, 'code', 'account_restricted');
     END IF;
@@ -1015,6 +1021,9 @@ BEGIN
         LEFT JOIN public.products AS p ON p.id = o.product_id AND p.user_id = o.seller_id
             AND p.deletion_started_at IS NULL AND p.moderated_at IS NULL
         WHERE p_actor_id IN (o.buyer_id, o.seller_id)
+            AND (p_side IS NULL
+                OR (p_side = 'received' AND o.seller_id = p_actor_id)
+                OR (p_side = 'sent' AND o.buyer_id = p_actor_id))
             AND (p_product_id IS NULL OR o.product_id = p_product_id)
             AND (p_before_id IS NULL OR o.id < p_before_id)
             AND (p_offer_id IS NULL OR o.id = p_offer_id)
@@ -1035,13 +1044,18 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.offers_listing_groups(p_actor_id INT, p_before_id INT)
+CREATE OR REPLACE FUNCTION public.offers_listing_groups(
+    p_actor_id INT, p_before_id INT, p_side TEXT DEFAULT NULL
+)
 RETURNS JSONB
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
 DECLARE
     result JSONB;
 BEGIN
+    IF p_side IS NOT NULL AND p_side NOT IN ('received', 'sent') THEN
+        RETURN jsonb_build_object('ok', false, 'code', 'invalid_input');
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM public.users WHERE id = p_actor_id AND account_status = 'Active') THEN
         RETURN jsonb_build_object('ok', false, 'code', 'account_restricted');
     END IF;
@@ -1050,6 +1064,9 @@ BEGIN
         SELECT o.product_id, max(o.id) AS latest_offer_id, count(*) AS offer_count
         FROM offers_private.offers AS o
         WHERE p_actor_id IN (o.buyer_id, o.seller_id)
+            AND (p_side IS NULL
+                OR (p_side = 'received' AND o.seller_id = p_actor_id)
+                OR (p_side = 'sent' AND o.buyer_id = p_actor_id))
         GROUP BY o.product_id
     ), page AS (
         SELECT * FROM grouped
@@ -1225,11 +1242,11 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.offers_inbox(INT, INT, INT, INT, BOOLEAN) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.offers_inbox(INT, INT, INT, INT, BOOLEAN, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.offer_write(INT, TEXT, INT, INT, INT, TEXT, UUID) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.offers_inbox(INT, INT, INT, INT, BOOLEAN) TO service_role;
-REVOKE ALL ON FUNCTION public.offers_listing_groups(INT, INT) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.offers_listing_groups(INT, INT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.offers_inbox(INT, INT, INT, INT, BOOLEAN, TEXT) TO service_role;
+REVOKE ALL ON FUNCTION public.offers_listing_groups(INT, INT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.offers_listing_groups(INT, INT, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION public.offer_write(INT, TEXT, INT, INT, INT, TEXT, UUID) TO service_role;
 
 -- 12. OFFER CHAT MESSAGES (see supabase_offer_chat_links_migration.sql for existing databases)

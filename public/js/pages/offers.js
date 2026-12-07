@@ -112,7 +112,7 @@ export function initListingOffer(product, user) {
     let previewViewerCheck;
     let invalidated = false;
 
-    link.href = 'offers.php?product_id=' + product.id;
+    link.href = 'offers.php?' + new URLSearchParams({ product_id: product.id, side: owner ? 'received' : 'sent' });
     link.classList.remove('hidden');
     panel.classList.remove('hidden');
 
@@ -235,6 +235,7 @@ export function initOffers() {
     const history = params.get('history');
     let offerId = params.get('offer_id');
     const showListings = productId === null && offerId === null && history === null;
+    const side = params.get('side') ?? (showListings ? 'received' : null);
     const $status = $('#offers-status');
     const $error = $('#offers-error');
     const $items = $('#offers-items');
@@ -250,7 +251,12 @@ export function initOffers() {
     let saving = false;
     const storageAvailable = offerStorageAvailable();
 
-    if (!showListings) $('#offers-all').removeClass('hidden');
+    if (side === 'received' || side === 'sent') {
+        $('#offers-views').find('[data-offer-side="' + side + '"]').attr('aria-current', 'page');
+    }
+    if (!showListings) {
+        $('#offers-all').attr('href', 'offers.php?side=' + (side === 'sent' ? 'sent' : 'received')).removeClass('hidden');
+    }
     if (showListings) $older.text('Load more listings');
 
     function clearRows() {
@@ -340,6 +346,7 @@ export function initOffers() {
             if (productId !== null) query.product_id = productId;
             if (offerId !== null) query.offer_id = offerId;
             if (history !== null) query.history = history;
+            if (side !== null) query.side = side;
             if (append) query.before_id = cursor;
             const action = showListings ? 'offers_listing_groups' : 'offers_inbox';
             const result = await request(action, { query, headers: offerHeaders(viewer), signal: controller.signal });
@@ -347,6 +354,10 @@ export function initOffers() {
             if (!append) {
                 $items.empty();
                 const firstOffer = result.data[0];
+                if (!side && firstOffer && !showListings) {
+                    const offerSide = firstOffer.is_buyer ? 'sent' : 'received';
+                    $('#offers-all').attr('href', 'offers.php?side=' + offerSide);
+                }
                 const heading = history === 'removed' ? 'Removed listings' : productId && firstOffer?.listing_title;
                 $context.empty().toggleClass('hidden', !heading);
                 if (heading && productId && firstOffer.product_id) {
@@ -358,7 +369,7 @@ export function initOffers() {
             $items.append(result.data.map(showListings ? renderListingGroup : renderOffer));
             cursor = result.next_before_id;
             $older.toggleClass('hidden', !cursor);
-            const emptyMessage = showListings ? 'No listings with offers yet.'
+            const emptyMessage = showListings ? (side === 'sent' ? 'You haven’t made any offers yet.' : 'Your listings haven’t received any offers yet.')
                 : offerId === null ? 'No offers to show.' : 'This offer is unavailable.';
             $status.text(confirmation || ($items.children().length ? '' : emptyMessage));
         } catch (error) {
@@ -405,9 +416,11 @@ export function initOffers() {
             cover.append($('<img alt="" loading="lazy">')
                 .one('error', function () { this.remove(); }).attr('src', group.image));
         }
-        const href = group.listing_id === null ? 'offers.php?history=removed' : 'offers.php?product_id=' + group.listing_id;
+        const query = new URLSearchParams({ side });
+        if (group.listing_id === null) query.set('history', 'removed');
+        else query.set('product_id', group.listing_id);
         return $('<li>').append($('<a class="flex items-center gap-4 rounded-lg border border-slate-700 bg-slate-800 p-4 hover:bg-slate-700">')
-            .attr('href', href)
+            .attr('href', 'offers.php?' + query)
             .append(cover, $('<div class="flex-grow min-w-0">').append(
                 $('<h2 class="font-bold text-white break-words">').text(group.listing_title),
                 $('<p class="text-sm text-slate-300">').text(group.offer_count + (group.offer_count === 1 ? ' offer' : ' offers')),
@@ -444,7 +457,7 @@ export function initOffers() {
             );
         if (offerId !== null && offer.product_id) {
             $row.append($('<a class="inline-block mt-3 text-sm text-slate-300 hover:underline">')
-                .attr('href', 'offers.php?product_id=' + offer.product_id)
+                .attr('href', 'offers.php?' + new URLSearchParams({ product_id: offer.product_id, side: offer.is_buyer ? 'sent' : 'received' }))
                 .text('View offers for this listing'));
         }
         if (offer.status !== 'Pending') return $row;

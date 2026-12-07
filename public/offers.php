@@ -28,6 +28,10 @@ $viewerId = (string) $_SESSION['user']['id'];
                 </div>
             </div>
 
+            <nav id="offers-views" class="offer-views mb-5" aria-label="Offer views">
+                <a href="offers.php?side=received" data-offer-side="received">My listings</a>
+                <a href="offers.php?side=sent" data-offer-side="sent">Listings I’ve offered on</a>
+            </nav>
             <h2 id="offers-context" class="hidden text-lg font-bold text-white mb-3"></h2>
             <p id="offers-status" role="status" tabindex="-1" class="text-slate-300 mb-3">Loading your offers…</p>
             <p id="offers-error" role="alert" class="text-red-300 mb-3"></p>

@@ -65,7 +65,21 @@ function offers_inbox_action(): never
     if ($history === 'removed') {
         $arguments['p_removed_only'] = true;
     }
-    offer_rpc('offers_inbox', $arguments);
+    offer_rpc('offers_inbox', offer_side_filter($arguments));
+}
+
+function offer_side_filter(array $arguments): array
+{
+    if (!isset($_GET['side'])) {
+        return $arguments;
+    }
+
+    $side = $_GET['side'];
+    if (!in_array($side, ['received', 'sent'], true)) {
+        api_error('Invalid offers view.', 422);
+    }
+
+    return $arguments + ['p_side' => $side];
 }
 
 function offers_listing_groups_action(): never
@@ -76,7 +90,7 @@ function offers_listing_groups_action(): never
         api_error('Invalid pagination cursor.', 422);
     }
 
-    offer_rpc('offers_listing_groups', ['p_actor_id' => $actorId, 'p_before_id' => $beforeId]);
+    offer_rpc('offers_listing_groups', offer_side_filter(['p_actor_id' => $actorId, 'p_before_id' => $beforeId]));
 }
 
 function offer_mutation_action(string $action): never
