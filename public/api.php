@@ -224,7 +224,7 @@ function create_listing_action(): never
     $categoryName = input_text($body, 'category');
     $listing = [
         'title' => input_text($body, 'title'),
-        'price' => (int) input_text($body, 'price'),
+        'price' => listing_price($body['price'] ?? null),
         'condition' => input_text($body, 'condition'),
         'location' => input_text($body, 'location'),
         'specs' => input_text($body, 'specs'),
@@ -238,12 +238,17 @@ function create_listing_action(): never
     $ownerId = (int) $user['id'];
     [$media, $mediaError] = validate_listing_media($ownerId, $rawMedia);
 
-    if ($listing['title'] === '' || $listing['price'] <= 0 || $listing['condition'] === ''
-        || $listing['location'] === '' || ($categoryId === '' && $categoryName === '')) {
+    $validationError = match (true) {
+        !listing_title_is_valid($listing['title']) => 'Enter a listing title of up to ' . LISTING_TITLE_MAX_LENGTH . ' characters.',
+        $listing['price'] === null => 'Enter a positive price with up to two decimal places.',
+        $listing['condition'] === '' || $listing['location'] === '' || ($categoryId === '' && $categoryName === '') => 'Please fill in all required fields.',
+        default => null,
+    };
+    if ($validationError !== null) {
         if ($media !== []) {
             rollback_uploaded_media($ownerId, $media);
         }
-        api_error('Please fill in all required fields.', 422);
+        api_error($validationError, 422);
     }
 
     if ($mediaError !== null) {
@@ -298,8 +303,8 @@ function contact_action(): never
     if (in_array('', $inquiry, true)) {
         api_error('All fields are required.', 422);
     }
-    if (!filter_var($inquiry['email'], FILTER_VALIDATE_EMAIL)) {
-        api_error('Please provide a valid email address.', 422);
+    if (!contact_email_is_valid($inquiry['email'])) {
+        api_error('Please enter a valid email address of up to ' . CONTACT_EMAIL_MAX_LENGTH . ' characters.', 422);
     }
 
     $inserted = supabase_insert('inquiries', $inquiry);

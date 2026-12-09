@@ -47,7 +47,7 @@ if ($editing) {
                     <?php endif; ?>
                     <div>
                         <label class="block text-sm font-bold text-slate-300 mb-1">Item Title</label>
-                        <input type="text" required id="post-title" name="title" placeholder="e.g. Ryzen 5 5600X Complete Box" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand">
+                        <input type="text" required id="post-title" name="title" maxlength="<?= LISTING_TITLE_MAX_LENGTH ?>" placeholder="e.g. Ryzen 5 5600X Complete Box" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand">
                     </div>
                     
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -59,7 +59,7 @@ if ($editing) {
                         </div>
                         <div>
                             <label class="block text-sm font-bold text-slate-300 mb-1">Price (&#8369;)</label>
-                            <input type="number" required id="post-price" name="price"<?= $editing ? ' min="0.01" step="0.01"' : '' ?> placeholder="e.g. 7500" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand">
+                            <input type="number" required id="post-price" name="price" min="0.01" max="9999999999.99" step="0.01" placeholder="e.g. 7500" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand">
                         </div>
                     </div>
 

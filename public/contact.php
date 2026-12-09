@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__DIR__) . '/app/layout.php';
+require_once dirname(__DIR__) . '/app/forms.php';
 $pageTitle = 'Contact Support';
 $activePage = 'contact.php';
 ?>
@@ -263,7 +264,7 @@ $activePage = 'contact.php';
                         </div>
                         <div>
                             <label for="contact-email" class="contact-label">Email Address</label>
-                            <input id="contact-email" type="email" name="email" required placeholder="e.g. juan@example.com" class="contact-input">
+                            <input id="contact-email" type="email" name="email" required maxlength="<?= CONTACT_EMAIL_MAX_LENGTH ?>" placeholder="e.g. juan@example.com" class="contact-input">
                         </div>
                     </div>
 

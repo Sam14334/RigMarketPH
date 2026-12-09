@@ -254,6 +254,20 @@ export async function initListing() {
         event.preventDefault();
         showMediaError('');
 
+        const title = $('#post-title').val().trim();
+        if (!/[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(title)) {
+            showMediaError('Enter a listing title.');
+            $('#post-title').focus();
+            return;
+        }
+        const $price = $('#post-price');
+        const price = $price.val().trim();
+        if (!/^(?:[0-9]{1,10}(?:\.[0-9]{1,2})?|\.[0-9]{1,2})$/.test(price) || Number(price) <= 0) {
+            showMediaError('Enter a price from 0.01 to 9,999,999,999.99 with up to two decimal places.');
+            $price.focus();
+            return;
+        }
+
         const hasPhoto = selectedMedia.some(item => item.mediaType === 'image');
         if (!hasPhoto) {
             showMediaError('Please add at least 1 photo for your listing cover.');
@@ -314,9 +328,9 @@ export async function initListing() {
             $submit.text('Saving Listing...');
 
             const payload = {
-                title: $('#post-title').val().trim(),
+                title,
                 category_id: $('#post-category').val(),
-                price: parseInt($('#post-price').val(), 10),
+                price,
                 condition: $('#post-condition').val(),
                 location: $('#post-location').val().trim(),
                 specs: $('#post-specs').val().trim(),

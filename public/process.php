@@ -220,6 +220,10 @@ function submit_contact(): never
     if ($inquiry['name'] === '' || $inquiry['email'] === '' || $inquiry['message'] === '') {
         render_result('Error', 'error', 'Please fill in all required fields.', 'Back to Contact Support', 'contact.php');
     }
+    if (!contact_email_is_valid($inquiry['email'])) {
+        http_response_code(422);
+        render_result('Error', 'error', 'Please enter a valid email address of up to ' . CONTACT_EMAIL_MAX_LENGTH . ' characters.', 'Back to Contact Support', 'contact.php');
+    }
     if (supabase_insert('inquiries', $inquiry) === null) {
         render_result('Error', 'error', 'Could not save your inquiry to the cloud database. Please try again.', 'Back to Contact Support', 'contact.php');
     }
