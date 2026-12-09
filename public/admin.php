@@ -104,6 +104,12 @@ $pageTitle = 'Admin Dashboard';
             font-weight: 500;
         }
         .adm-toast.hidden { display: none; }
+        .adm-toast-content {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            min-width: 0;
+        }
         .adm-toast-success { background: rgba(6, 78, 59, 0.45); border-color: rgba(16, 185, 129, 0.5); color: #a7f3d0; }
         .adm-toast-warning { background: rgba(120, 53, 15, 0.45); border-color: rgba(245, 158, 11, 0.5); color: #fde68a; }
         .adm-toast-danger { background: rgba(127, 29, 29, 0.45); border-color: rgba(239, 68, 68, 0.5); color: #fecaca; }
@@ -178,12 +184,26 @@ $pageTitle = 'Admin Dashboard';
             padding: 1.5rem;
         }
         .adm-panel.hidden { display: none; }
-        @keyframes admPanelFade {
-            from { opacity: 0; transform: translateY(6px); }
+        @keyframes admSlideFromRight {
+            from { opacity: 0; transform: translateX(16px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes admSlideFromLeft {
+            from { opacity: 0; transform: translateX(-16px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes admContentFadeSlide {
+            from { opacity: 0; transform: translateY(8px); }
             to { opacity: 1; transform: translateY(0); }
         }
-        .adm-panel-enter {
-            animation: admPanelFade 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        .adm-panel-enter-right {
+            animation: admSlideFromRight 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .adm-panel-enter-left {
+            animation: admSlideFromLeft 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .adm-content-fade {
+            animation: admContentFadeSlide 0.24s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .adm-toolbar {
             display: flex;
@@ -199,29 +219,54 @@ $pageTitle = 'Admin Dashboard';
             }
         }
         .adm-filter-pills {
-            display: flex;
+            position: relative;
+            display: inline-flex;
             flex-wrap: wrap;
+            align-items: center;
             gap: 0.45rem;
         }
+        .adm-filter-slider {
+            position: absolute;
+            top: 0;
+            left: 0;
+            border-radius: 9999px;
+            background-color: #D2232A;
+            box-shadow: 0 4px 12px rgba(210, 35, 42, 0.28);
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0;
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1), height 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+            will-change: transform, width, height;
+        }
         .adm-pill-btn {
-            padding: 0.4rem 0.8rem;
+            position: relative;
+            z-index: 1;
+            padding: 0.42rem 0.85rem;
             border-radius: 9999px;
             font-size: 0.8rem;
             font-weight: 600;
-            background-color: #0f172a;
+            background-color: rgba(15, 23, 42, 0.45);
             border: 1px solid #334155;
             color: #cbd5e1;
             cursor: pointer;
-            transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+            transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
         }
         .adm-pill-btn:hover {
             border-color: #64748b;
             color: #ffffff;
         }
+        .adm-pill-btn:focus-visible {
+            outline: 2px solid #D2232A;
+            outline-offset: 2px;
+        }
         .adm-pill-btn.adm-pill-active {
             background-color: #D2232A;
             border-color: #D2232A;
             color: #ffffff;
+        }
+        .adm-filter-pills.adm-has-slider .adm-pill-btn.adm-pill-active {
+            background-color: transparent;
+            border-color: transparent;
         }
         .adm-search-wrap {
             position: relative;
@@ -292,6 +337,186 @@ $pageTitle = 'Admin Dashboard';
         .adm-table tbody tr:last-child td { border-bottom: 0; }
         .adm-table tbody tr { transition: background-color 0.15s ease; }
         .adm-table tbody tr:hover { background-color: rgba(30, 41, 59, 0.75); }
+        .adm-table th.adm-col-num,
+        .adm-table td.adm-col-num {
+            text-align: center;
+        }
+
+        /* Separated User Groups (Administrators vs Community Users) */
+        .adm-user-groups {
+            display: flex;
+            flex-direction: column;
+            gap: 1.75rem;
+        }
+        .adm-user-group.hidden { display: none; }
+        .adm-group-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 0.75rem;
+            padding: 0 0.15rem;
+        }
+        .adm-group-title-wrap {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            min-width: 0;
+        }
+        .adm-group-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.78rem;
+            flex-shrink: 0;
+        }
+        .adm-group-icon-admin {
+            background-color: rgba(210, 35, 42, 0.16);
+            border: 1px solid rgba(210, 35, 42, 0.4);
+            color: #fca5a5;
+        }
+        .adm-group-icon-users {
+            background-color: rgba(51, 65, 85, 0.75);
+            border: 1px solid #475569;
+            color: #cbd5e1;
+        }
+        .adm-group-title {
+            margin: 0;
+            font-size: 0.9375rem;
+            font-weight: 700;
+            line-height: 1.3;
+            color: #f8fafc;
+        }
+        .adm-group-subtitle {
+            margin: 0;
+            font-size: 0.78rem;
+            line-height: 1.35;
+            color: #94a3b8;
+        }
+        .adm-group-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 26px;
+            height: 24px;
+            padding: 0 0.55rem;
+            border-radius: 9999px;
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            color: #cbd5e1;
+            font-size: 0.75rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
+        }
+        .adm-table-wrap-admin {
+            border-color: rgba(210, 35, 42, 0.32);
+            background-color: rgba(15, 23, 42, 0.62);
+        }
+
+        /* User & Listing Table Cells — explicit spacing independent of Tailwind build */
+        .adm-user-cell,
+        .adm-listing-cell {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            min-width: 0;
+        }
+        .adm-user-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 9999px;
+            background-color: #334155;
+            border: 1px solid #475569;
+            color: #f8fafc;
+            font-size: 0.85rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .adm-user-avatar-admin {
+            background-color: rgba(210, 35, 42, 0.18);
+            border-color: rgba(210, 35, 42, 0.48);
+            color: #fca5a5;
+        }
+        .adm-user-avatar-lg {
+            width: 44px;
+            height: 44px;
+            font-size: 1rem;
+        }
+        .adm-user-meta,
+        .adm-listing-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            min-width: 0;
+        }
+        .adm-user-name {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #ffffff;
+            line-height: 1.3;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .adm-user-joined {
+            font-size: 0.76rem;
+            color: #94a3b8;
+            line-height: 1.3;
+            white-space: nowrap;
+        }
+        .adm-row-actions {
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        .adm-protected-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.32rem 0.65rem;
+            border-radius: 7px;
+            background-color: rgba(15, 23, 42, 0.7);
+            border: 1px solid #334155;
+            color: #94a3b8;
+            font-size: 0.75rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .adm-modal-box {
+            padding: 0.95rem 1rem;
+            border-radius: 10px;
+            background-color: #0f172a;
+            border: 1px solid #334155;
+        }
+        .adm-modal-list-row {
+            padding: 0.7rem 0.85rem;
+            border-radius: 8px;
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            font-size: 0.8rem;
+        }
+        .adm-modal-label {
+            display: block;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+            margin-bottom: 0.45rem;
+        }
 
         /* Badges */
         .adm-badge {
@@ -492,8 +717,14 @@ $pageTitle = 'Admin Dashboard';
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .adm-reveal, .adm-panel-enter { animation: none !important; }
-            .adm-tab-pill, .adm-modal-backdrop, .adm-modal-card { transition: none !important; }
+            .adm-reveal,
+            .adm-panel-enter-right,
+            .adm-panel-enter-left,
+            .adm-content-fade { animation: none !important; }
+            .adm-tab-pill,
+            .adm-filter-slider,
+            .adm-modal-backdrop,
+            .adm-modal-card { transition: none !important; }
         }
     </style>
 </head>
@@ -512,7 +743,6 @@ $pageTitle = 'Admin Dashboard';
                     <p class="text-sm text-slate-400 mt-1">Review reports, moderate listings, and manage community accounts.</p>
                 </div>
             </div>
-            <button type="button" id="adm-refresh" class="adm-btn adm-btn-neutral">Refresh</button>
         </header>
         <p id="adm-load-status" role="status" class="text-sm text-slate-300 mb-4"></p>
 
@@ -533,7 +763,7 @@ $pageTitle = 'Admin Dashboard';
 
         <!-- Action Feedback Toast -->
         <div id="adm-toast" role="status" class="adm-toast hidden">
-            <div class="flex items-center gap-2.5">
+            <div class="adm-toast-content">
                 <i id="adm-toast-icon" class="fas fa-check-circle" aria-hidden="true"></i>
                 <span id="adm-toast-text"></span>
             </div>
@@ -586,7 +816,7 @@ $pageTitle = 'Admin Dashboard';
             <div id="adm-panel-users" role="tabpanel" class="adm-panel hidden">
                 <div class="adm-toolbar">
                     <div class="adm-filter-pills" id="adm-user-status-filters">
-                        <button type="button" data-user-status="All" class="adm-pill-btn adm-pill-active">All Users</button>
+                        <button type="button" data-user-status="All" class="adm-pill-btn adm-pill-active">All Accounts</button>
                         <button type="button" data-user-status="Active" class="adm-pill-btn">Active</button>
                         <button type="button" data-user-status="Suspended" class="adm-pill-btn">Suspended</button>
                         <button type="button" data-user-status="Banned" class="adm-pill-btn">Banned</button>
@@ -596,20 +826,82 @@ $pageTitle = 'Admin Dashboard';
                         <input type="text" id="adm-users-search" class="adm-search-input" placeholder="Search name or email…">
                     </div>
                 </div>
-                <div class="adm-table-wrap custom-scrollbar">
-                    <table class="adm-table">
-                        <thead>
-                            <tr>
-                                <th>User</th>
-                                <th>Email</th>
-                                <th>Role</th>
-                                <th>Listings</th>
-                                <th>Status</th>
-                                <th class="text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="adm-users-tbody"></tbody>
-                    </table>
+                <div class="adm-user-groups">
+                    <section id="adm-admins-section" class="adm-user-group" aria-labelledby="adm-admins-heading">
+                        <div class="adm-group-header">
+                            <div class="adm-group-title-wrap">
+                                <span class="adm-group-icon adm-group-icon-admin" aria-hidden="true">
+                                    <i class="fas fa-user-shield"></i>
+                                </span>
+                                <div>
+                                    <h3 id="adm-admins-heading" class="adm-group-title">Administrators</h3>
+                                    <p class="adm-group-subtitle">Protected staff accounts with moderation access</p>
+                                </div>
+                            </div>
+                            <span id="adm-admins-count" class="adm-group-count adm-tabular">0</span>
+                        </div>
+                        <div class="adm-table-wrap adm-table-wrap-admin custom-scrollbar">
+                            <table class="adm-table">
+                                <colgroup>
+                                    <col style="width: 28%;">
+                                    <col style="width: 24%;">
+                                    <col style="width: 10%;">
+                                    <col style="width: 9%;">
+                                    <col style="width: 11%;">
+                                    <col style="width: 18%;">
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th>Administrator</th>
+                                        <th>Email</th>
+                                        <th>Role</th>
+                                        <th class="adm-col-num">Listings</th>
+                                        <th>Status</th>
+                                        <th class="text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adm-admins-tbody"></tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="adm-members-section" class="adm-user-group" aria-labelledby="adm-members-heading">
+                        <div class="adm-group-header">
+                            <div class="adm-group-title-wrap">
+                                <span class="adm-group-icon adm-group-icon-users" aria-hidden="true">
+                                    <i class="fas fa-users"></i>
+                                </span>
+                                <div>
+                                    <h3 id="adm-members-heading" class="adm-group-title">Community Users</h3>
+                                    <p class="adm-group-subtitle">Registered marketplace buyers and sellers</p>
+                                </div>
+                            </div>
+                            <span id="adm-members-count" class="adm-group-count adm-tabular">0</span>
+                        </div>
+                        <div class="adm-table-wrap custom-scrollbar">
+                            <table class="adm-table">
+                                <colgroup>
+                                    <col style="width: 28%;">
+                                    <col style="width: 24%;">
+                                    <col style="width: 10%;">
+                                    <col style="width: 9%;">
+                                    <col style="width: 11%;">
+                                    <col style="width: 18%;">
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th>User</th>
+                                        <th>Email</th>
+                                        <th>Role</th>
+                                        <th class="adm-col-num">Listings</th>
+                                        <th>Status</th>
+                                        <th class="text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adm-users-tbody"></tbody>
+                            </table>
+                        </div>
+                    </section>
                 </div>
             </div>
 
@@ -691,7 +983,7 @@ $pageTitle = 'Admin Dashboard';
                 <p id="adm-confirm-message" class="text-sm text-slate-300 leading-relaxed"></p>
                 <p id="adm-confirm-error" role="alert" class="text-sm text-red-400"></p>
                 <div>
-                    <label for="adm-confirm-reason" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Moderation Note (Optional)</label>
+                    <label for="adm-confirm-reason" class="adm-modal-label">Moderation Note (Optional)</label>
                     <textarea id="adm-confirm-reason" maxlength="1000" class="adm-textarea" placeholder="Add an internal note explaining this moderation action…"></textarea>
                 </div>
             </div>

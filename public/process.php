@@ -337,7 +337,7 @@ function start_user_session(array $user): void
         session_start(['use_strict_mode' => true]);
     }
     session_regenerate_id(true);
-    unset($_SESSION['login_csrf'], $_SESSION['listing_csrf'], $_SESSION['chat_csrf'], $_SESSION['admin_csrf'], $_SESSION['report_csrf']);
+    unset($_SESSION['login_csrf'], $_SESSION['listing_csrf'], $_SESSION['chat_csrf'], $_SESSION['admin_csrf'], $_SESSION['report_csrf'], $_SESSION['offer_csrf']);
     $_SESSION['user'] = $user;
 }
 

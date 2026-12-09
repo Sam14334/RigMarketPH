@@ -13,275 +13,9 @@ function page_head(string $pageTitle): void
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RigMarket PH - <?= escape($pageTitle) ?></title>
     <link rel="stylesheet" href="assets/site.css">
+    <link rel="stylesheet" href="assets/nav.css?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/nav.css') ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
           integrity="sha512-9usAa10IRO0HhonpyAIVpjrylPvoDwiPUiKdWk5t3PyolY1cOd4DSE0Ga+ri4AuTroPR5aQvXU9xC6qOPnzFeg==" crossorigin="anonymous">
-    <style>
-        .rm-nav {
-            background-color: rgba(15, 23, 42, 0.94);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border-bottom: 1px solid #1e293b;
-            view-transition-name: rm-site-nav;
-        }
-        @view-transition {
-            navigation: auto;
-        }
-        @keyframes rmPageFadeIn {
-            from { opacity: 0; }
-            to { opacity: 1; }
-        }
-        body > :not(nav):not(script):not(style) {
-            animation: rmPageFadeIn 0.24s ease-out;
-            transition: opacity 0.14s ease-out;
-        }
-        body.rm-page-leaving > :not(nav):not(script):not(style) {
-            opacity: 0 !important;
-        }
-        .rm-nav-inner {
-            position: relative;
-            min-height: 64px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 1rem;
-        }
-        .rm-brand {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.625rem;
-            flex-shrink: 0;
-            text-decoration: none;
-        }
-        .rm-brand-badge {
-            width: 34px;
-            height: 34px;
-            border-radius: 8px;
-            background: rgba(210, 35, 42, 0.14);
-            border: 1px solid rgba(210, 35, 42, 0.35);
-            color: #D2232A;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.95rem;
-        }
-        .rm-desktop-menu {
-            display: none;
-        }
-        .rm-mobile-toggle {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 40px;
-            height: 40px;
-            border-radius: 8px;
-            border: 1px solid #334155;
-            color: #e2e8f0;
-            background-color: #1e293b;
-            transition: border-color 0.18s ease, color 0.18s ease;
-            cursor: pointer;
-        }
-        .rm-mobile-toggle:hover {
-            border-color: #D2232A;
-            color: #ffffff;
-        }
-        .rm-nav-links {
-            position: relative;
-            display: flex;
-            align-items: center;
-            gap: 0.25rem;
-        }
-        @media (min-width: 1024px) {
-            .rm-desktop-menu {
-                display: flex;
-                flex: 1;
-                align-items: center;
-                justify-content: flex-end;
-                gap: 1rem;
-            }
-            .rm-nav-links {
-                position: absolute;
-                left: 50%;
-                transform: translateX(-50%);
-                margin: 0;
-            }
-            .rm-mobile-toggle {
-                display: none;
-            }
-            #mobile-menu {
-                display: none !important;
-            }
-        }
-        .rm-nav-pill {
-            position: absolute;
-            top: 0;
-            left: 0;
-            height: 100%;
-            border-radius: 8px;
-            background-color: rgba(210, 35, 42, 0.16);
-            box-shadow: inset 0 0 0 1px rgba(210, 35, 42, 0.38);
-            pointer-events: none;
-            z-index: 0;
-            opacity: 0;
-            transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), width 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
-            will-change: transform, width;
-        }
-        .rm-nav-link {
-            position: relative;
-            z-index: 1;
-            padding: 0.45rem 0.85rem;
-            border-radius: 8px;
-            font-size: 0.875rem;
-            font-weight: 500;
-            color: #cbd5e1;
-            white-space: nowrap;
-            transition: color 0.18s ease, background-color 0.18s ease;
-        }
-        .rm-nav-link:hover {
-            color: #ffffff;
-            background-color: rgba(30, 41, 59, 0.85);
-        }
-        .rm-nav-link-active {
-            color: #ffffff;
-            font-weight: 600;
-            background-color: rgba(210, 35, 42, 0.16);
-            box-shadow: inset 0 0 0 1px rgba(210, 35, 42, 0.38);
-        }
-        .rm-nav-links.rm-nav-has-pill .rm-nav-link-active {
-            background-color: transparent;
-            box-shadow: none;
-        }
-        .rm-nav-link-active:hover {
-            color: #ffffff;
-            background-color: rgba(210, 35, 42, 0.22);
-        }
-        .rm-nav-links.rm-nav-has-pill .rm-nav-link-active:hover {
-            background-color: transparent;
-        }
-        .rm-nav-actions {
-            display: flex;
-            align-items: center;
-            gap: 0.625rem;
-            flex-shrink: 0;
-        }
-        .rm-nav-cta {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-            background-color: #D2232A;
-            color: #ffffff;
-            padding: 0.5rem 0.95rem;
-            border-radius: 8px;
-            font-size: 0.875rem;
-            font-weight: 600;
-            white-space: nowrap;
-            transition: background-color 0.18s ease, transform 0.15s ease;
-        }
-        .rm-nav-cta:hover {
-            background-color: #A81C21;
-            color: #ffffff;
-        }
-        .rm-user-btn {
-            height: 38px;
-            padding: 0 0.7rem 0 0.35rem;
-            border-radius: 9999px;
-            background-color: #1e293b;
-            border: 1px solid #334155;
-            color: #f1f5f9;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            cursor: pointer;
-            font-size: 0.875rem;
-            font-weight: 600;
-            transition: border-color 0.18s ease, background-color 0.18s ease;
-        }
-        .rm-user-btn:hover,
-        .rm-user-btn.rm-user-btn-open {
-            border-color: #D2232A;
-            background-color: #273449;
-        }
-        .rm-user-avatar {
-            width: 26px;
-            height: 26px;
-            border-radius: 9999px;
-            background-color: #D2232A;
-            color: #ffffff;
-            font-size: 0.75rem;
-            font-weight: 700;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .rm-user-name {
-            max-width: 120px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .rm-user-dropdown {
-            position: absolute;
-            right: 0;
-            top: 100%;
-            margin-top: 0.5rem;
-            min-width: 220px;
-            background-color: #1e293b;
-            border: 1px solid #334155;
-            border-radius: 10px;
-            box-shadow: 0 18px 36px rgba(0, 0, 0, 0.45);
-            padding: 0.4rem;
-            z-index: 60;
-            opacity: 0;
-            visibility: hidden;
-            transform: translateY(-6px);
-            pointer-events: none;
-            transition: opacity 0.18s ease-out, transform 0.18s ease-out, visibility 0.18s ease-out;
-        }
-        .rm-user-dropdown.rm-user-dropdown-open {
-            opacity: 1;
-            visibility: visible;
-            transform: translateY(0);
-            pointer-events: auto;
-        }
-        .rm-dropdown-item {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            width: 100%;
-            padding: 0.55rem 0.75rem;
-            border-radius: 7px;
-            font-size: 0.875rem;
-            font-weight: 500;
-            color: #cbd5e1;
-            text-align: left;
-            transition: background-color 0.15s ease, color 0.15s ease;
-            cursor: pointer;
-        }
-        .rm-dropdown-item:hover {
-            background-color: #334155;
-            color: #ffffff;
-        }
-        .rm-dropdown-item-active {
-            background-color: rgba(210, 35, 42, 0.16);
-            color: #ffffff;
-            font-weight: 600;
-        }
-        .rm-dropdown-danger {
-            color: #fca5a5;
-        }
-        .rm-dropdown-danger:hover {
-            background-color: rgba(239, 68, 68, 0.14);
-            color: #f87171;
-        }
-        @media (prefers-reduced-motion: reduce) {
-            .rm-user-dropdown,
-            .rm-nav-pill,
-            body > :not(nav):not(script):not(style) {
-                transition: none !important;
-                animation: none !important;
-            }
-        }
-    </style>
 <?php
 }
 
@@ -346,25 +80,31 @@ function site_footer(): void
 function marketplace_report_dialog(): void
 {
     ?>
-    <dialog id="marketplace-report-dialog" aria-labelledby="marketplace-report-title" class="bg-slate-800 text-white rounded-xl border border-slate-600 p-5 max-w-md">
-        <form id="marketplace-report-form" class="space-y-4">
-            <h2 id="marketplace-report-title" class="text-lg font-bold">Submit a report</h2>
-            <div id="marketplace-report-kind-field">
-                <label for="marketplace-report-kind" class="block text-sm font-semibold mb-1">What are you reporting?</label>
-                <select id="marketplace-report-kind" name="kind" class="w-full bg-slate-700 rounded p-2">
+    <dialog id="marketplace-report-dialog" aria-labelledby="marketplace-report-title" class="rm-report-dialog">
+        <form id="marketplace-report-form" class="rm-report-form">
+            <div class="rm-report-head">
+                <span class="rm-report-icon" aria-hidden="true"><i class="fas fa-flag"></i></span>
+                <div class="min-w-0">
+                    <h2 id="marketplace-report-title" class="rm-report-title">Submit a report</h2>
+                    <p class="rm-report-subtitle">Reports are reviewed privately by the RigMarket PH moderation team.</p>
+                </div>
+            </div>
+            <div id="marketplace-report-kind-field" class="rm-report-field">
+                <label for="marketplace-report-kind" class="rm-report-label">What are you reporting?</label>
+                <select id="marketplace-report-kind" name="kind" class="rm-report-control">
                     <option value="listing_report">This listing</option>
                     <option value="user_report">The seller</option>
                 </select>
             </div>
-            <div>
-                <label for="marketplace-report-reason" class="block text-sm font-semibold mb-1">Reason</label>
-                <textarea id="marketplace-report-reason" name="reason" required maxlength="1000" rows="4" class="w-full bg-slate-700 rounded p-2"></textarea>
+            <div class="rm-report-field">
+                <label for="marketplace-report-reason" class="rm-report-label">Reason</label>
+                <textarea id="marketplace-report-reason" name="reason" required maxlength="1000" rows="4" placeholder="Describe what happened or why this should be reviewed..." class="rm-report-control"></textarea>
             </div>
-            <p id="marketplace-report-error" role="alert" class="text-sm text-red-400"></p>
-            <a id="marketplace-report-login" href="login.php" class="hidden text-brand underline">Sign in to submit a report</a>
-            <div class="flex justify-end gap-3">
-                <button id="marketplace-report-cancel" type="button" class="px-3 py-2">Cancel</button>
-                <button type="submit" class="bg-brand text-white rounded px-3 py-2 font-semibold">Submit report</button>
+            <p id="marketplace-report-error" role="alert" class="rm-report-error"></p>
+            <a id="marketplace-report-login" href="login.php" class="hidden text-sm text-brand underline">Sign in to submit a report</a>
+            <div class="rm-report-actions">
+                <button id="marketplace-report-cancel" type="button" class="rm-report-cancel">Cancel</button>
+                <button type="submit" class="rm-report-submit">Submit report</button>
             </div>
         </form>
     </dialog>

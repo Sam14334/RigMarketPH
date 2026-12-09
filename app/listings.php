@@ -80,13 +80,22 @@ function my_listings_action(): never
         api_error('Invalid page number.', 422);
     }
 
-    $rows = supabase_request('products', [
+    $status = $_GET['status'] ?? null;
+    if ($status !== null && !in_array($status, LISTING_STATUSES, true)) {
+        api_error('Invalid listing status.', 422);
+    }
+
+    $query = [
         'user_id' => 'eq.' . (int) $user['id'],
-        'select' => 'id,title,price,image,status,deletion_started_at,moderated_at',
+        'select' => 'id,title,price,image,condition,location,status,deletion_started_at,moderated_at',
         'order' => 'id.desc',
         'limit' => MY_LISTINGS_PAGE_SIZE + 1,
         'offset' => ($page - 1) * MY_LISTINGS_PAGE_SIZE,
-    ], serverOnly: true);
+    ];
+    if ($status !== null) {
+        $query += ['status' => 'eq.' . $status, 'deletion_started_at' => 'is.null', 'moderated_at' => 'is.null'];
+    }
+    $rows = supabase_request('products', $query, serverOnly: true);
     if ($rows === null) {
         api_error('Could not load your listings.', 502);
     }
