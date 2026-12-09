@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
-const CONTACT_EMAIL_MAX_LENGTH = 150;
+const CONTACT_EMAIL_MAX_LENGTH = 100;
 
 final class AccountLookupUnavailable extends RuntimeException
 {
