@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const LISTING_STATUSES = ['Available', 'Reserved', 'Sold'];
-const LISTING_TITLE_MAX_LENGTH = 255;
+const LISTING_TITLE_MAX_LENGTH = 200;
 const MY_LISTINGS_PAGE_SIZE = 20;
 const LISTING_EDIT_FIELDS = 'id,title,category_id,price,condition,location,specs,description';
 
