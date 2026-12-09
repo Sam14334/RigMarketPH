@@ -1,0 +1,40 @@
+.offer-views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+.offer-views a {
+    padding: .5rem .85rem;
+    border: 1px solid #475569;
+    border-radius: .55rem;
+    color: #cbd5e1;
+    font-weight: 600;
+}
+
+.offer-views a:hover,
+.offer-views a[aria-current="page"] {
+    background: #334155;
+    color: #fff;
+}
+
+.offer-views a[aria-current="page"] { border-color: #94a3b8; }
+
+.offer-group-cover {
+    flex: 0 0 4rem;
+    height: 4rem;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: .5rem;
+    background: #0f172a;
+    color: #94a3b8;
+}
+
+.offer-group-cover > * { grid-area: 1 / 1; }
+
+.offer-group-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}

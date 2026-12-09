@@ -73,8 +73,7 @@ export async function initChat() {
     const { chatCsrf, chatViewerId } = document.body.dataset;
     const params = new URLSearchParams(window.location.search);
     let conversationId = params.get('conversation')?.toLowerCase() ?? null;
-    const listingId = params.get('id');
-    const invalidTarget = listingId !== null && conversationId !== null;
+    let listingId = params.get('id');
 
     const $private = $('#chat-private');
     const $sessionState = $('#chat-session-state');
@@ -132,9 +131,12 @@ export async function initChat() {
     let draft = '';
     let pending = null;
     let composerReady = false;
+    let sessionScope = null;
     let active = null;
     let pollTimer;
     let stopped = false;
+    let inboxSignature = '';
+    const savedThreads = new Map();
 
     function clearPrivate() {
         stopped = true;
@@ -142,6 +144,9 @@ export async function initChat() {
         const previous = active;
         active = null;
         previous?.controller.abort();
+        sessionScope?.controller.abort();
+        sessionScope = null;
+        savedThreads.clear();
         $private.addClass('hidden');
         $sessionState.removeClass('hidden');
         $sessionStatus.text('Checking your messaging session…');
@@ -167,7 +172,7 @@ export async function initChat() {
     }
 
     function recoverable(scope, error) {
-        if (active !== scope) return false;
+        if (active !== scope && sessionScope !== scope) return false;
         if (error.status === 401 || error.status === 403) {
             invalidate();
             return false;
@@ -177,13 +182,14 @@ export async function initChat() {
 
     async function checkViewer(scope) {
         const { user } = await request('session', { cache: 'no-store', signal: scope.controller.signal });
-        if (active !== scope) return null;
+        if (sessionScope !== scope) return null;
         if (String(user?.id) !== chatViewerId) {
             invalidate();
             return null;
         }
         scope.isAdmin = user.role === 'admin';
         scope.canSubmitReports = !scope.isAdmin;
+        if (active) Object.assign(active, { isAdmin: scope.isAdmin, canSubmitReports: scope.canSubmitReports });
         $adminPill.toggleClass('hidden', !scope.isAdmin);
         $adminDashboardLink.toggleClass('hidden', !scope.isAdmin);
         $reportUser.toggleClass('hidden', !scope.canSubmitReports || !conversationId);
@@ -200,32 +206,55 @@ export async function initChat() {
         return result.data;
     }
 
+    function markActiveConversation() {
+        $inbox.find('[data-conversation-id]').each(function () {
+            const selected = this.dataset.conversationId === conversationId;
+            $(this).toggleClass('chat-list-link-active', selected);
+            if (selected) this.setAttribute('aria-current', 'page');
+            else this.removeAttribute('aria-current');
+        });
+    }
+
     function renderInbox() {
-        $inbox.empty();
-        for (const item of inboxItems.values()) {
-            const timeLabel = formatInboxTime(item.last_message_at);
-            const isCurrent = item.conversation_id === conversationId;
-            const $topRow = $('<div class="chat-list-top">').append(
-                $('<span class="chat-list-peer">').text(item.peer_name),
-                timeLabel ? $('<span class="chat-list-time">').text(timeLabel) : null
-            );
-            const link = $('<a class="chat-list-link">')
-                .attr('href', 'chat.php?conversation=' + encodeURIComponent(item.conversation_id))
-                .append(
-                    $('<span class="chat-avatar" aria-hidden="true">').text(peerInitial(item.peer_name)),
-                    $('<div class="chat-list-meta">').append(
-                        $topRow,
-                        $('<span class="chat-list-listing">').text(item.listing_title)
-                    )
-                );
-            if (isCurrent) {
-                link.attr('aria-current', 'page').addClass('chat-list-link-active');
+        const items = [...inboxItems.values()];
+        const signature = JSON.stringify(items);
+        if (signature !== inboxSignature) {
+            inboxSignature = signature;
+            const sidebar = $inbox.closest('.chat-sidebar-body')[0];
+            const scrollTop = sidebar.scrollTop;
+            const focusedId = document.activeElement?.dataset.conversationId;
+            $inbox.empty().append(items.map(renderInboxItem));
+            markActiveConversation();
+            sidebar.scrollTop = scrollTop;
+            if (focusedId) {
+                $inbox.find('[data-conversation-id]').get().find(node => node.dataset.conversationId === focusedId)
+                    ?.focus({ preventScroll: true });
             }
-            $inbox.append($('<li>').append(link));
         }
         $inboxCount.text(String(inboxItems.size)).toggleClass('hidden', inboxItems.size === 0);
         $inboxStatus.text(inboxItems.size ? '' : 'No conversations yet.');
         $inboxOlder.toggleClass('hidden', !inboxBeforeId);
+    }
+
+    function renderInboxItem(item) {
+        const timeLabel = formatInboxTime(item.last_message_at);
+        const $topRow = $('<div class="chat-list-top">').append(
+            $('<span class="chat-list-peer">').text(item.peer_name),
+            timeLabel ? $('<span class="chat-list-time">').text(timeLabel) : null
+        );
+        const link = $('<a class="chat-list-link">')
+            .attr({
+                href: 'chat.php?conversation=' + encodeURIComponent(item.conversation_id),
+                'data-conversation-id': item.conversation_id,
+            })
+            .append(
+                $('<span class="chat-avatar" aria-hidden="true">').text(peerInitial(item.peer_name)),
+                $('<div class="chat-list-meta">').append(
+                    $topRow,
+                    $('<span class="chat-list-listing">').text(item.listing_title)
+                )
+            );
+        return $('<li>').append(link);
     }
 
     async function loadInbox(scope, beforeId = null, quiet = false) {
@@ -241,7 +270,7 @@ export async function initChat() {
         try {
             const query = beforeId ? { before_id: beforeId } : {};
             const data = await chatRequest(scope, 'chat_inbox', { query });
-            if (active !== scope || scope.inboxRequest !== requestId) return;
+            if (sessionScope !== scope || scope.inboxRequest !== requestId) return;
             if (quiet && scope.inboxPaged) {
                 const refreshed = new Map(data.items.map(item => [item.conversation_id, item]));
                 for (const [id, item] of inboxItems) {
@@ -270,7 +299,7 @@ export async function initChat() {
             $inboxStatus.text(beforeId ? 'Could not load older conversations.' : 'Could not load your conversations.');
             $inboxRetry.toggleClass('hidden', Boolean(beforeId));
         } finally {
-            if (active === scope && scope.inboxRequest === requestId) {
+            if (sessionScope === scope && scope.inboxRequest === requestId) {
                 scope.inboxLoading = false;
                 $inboxOlder.prop('disabled', false);
             }
@@ -278,6 +307,7 @@ export async function initChat() {
     }
 
     function renderHeader(context) {
+        if (active) active.context = context;
         $peer.text(context.peer_name);
         $peerAvatar.text(peerInitial(context.peer_name));
         $reportUser.toggleClass('hidden', !active?.canSubmitReports || !context.conversation_id);
@@ -328,12 +358,18 @@ export async function initChat() {
                 }
             }
             const timeLabel = formatMessageTime(message.created_at);
+            const $bubble = $('<div class="chat-bubble">')
+                .addClass(message.is_mine ? 'chat-bubble-mine' : 'chat-bubble-peer')
+                .text(message.body);
+            if (Number.isSafeInteger(message.offer_id) && message.offer_id > 0) {
+                $bubble.append($('<a class="chat-offer-link">')
+                    .attr('href', 'offers.php?offer_id=' + message.offer_id)
+                    .text('View offer'));
+            }
             const $row = $('<li class="chat-msg-row">')
                 .addClass(message.is_mine ? 'chat-msg-row-mine' : 'chat-msg-row-peer')
                 .append(
-                    $('<p class="chat-bubble">')
-                        .addClass(message.is_mine ? 'chat-bubble-mine' : 'chat-bubble-peer')
-                        .text(message.body),
+                    $bubble,
                     timeLabel ? $('<time class="chat-msg-time">').attr('datetime', message.created_at).text(timeLabel) : null
                 );
             nodes.push($row);
@@ -350,14 +386,80 @@ export async function initChat() {
 
     function selectConversation(id) {
         conversationId = id;
+        listingId = null;
         draftTarget = null;
         window.history.replaceState(null, '', 'chat.php?conversation=' + encodeURIComponent(id));
-        if (inboxItems.size) renderInbox();
+        markActiveConversation();
+    }
+
+    function openConversation(id, historyMode) {
+        if (active && conversationId === id && listingId === null) return;
+        switchTarget(id, null, historyMode);
+        if (historyMode === 'push' && window.matchMedia('(max-width: 859px)').matches) {
+            $main[0].scrollIntoView({ block: 'start', behavior: 'instant' });
+        }
+    }
+
+    function threadKey(id, productId) {
+        return id ?? (productId === null ? null : 'listing:' + productId);
+    }
+
+    function switchTarget(id, productId, historyMode) {
+        if (!sessionScope?.revealed) return;
+        const previousKey = threadKey(conversationId, listingId);
+        if (active && previousKey !== null) {
+            savedThreads.set(previousKey, {
+                draft, pending, draftTarget, oldestId, latestId, hasOlder, initialThreadLoaded,
+                context: active.context,
+                messages: [...messages.values()],
+                scrollTop: historyPane.scrollTop,
+            });
+        }
+        active?.controller.abort();
+        clearTimeout(pollTimer);
+        conversationId = id;
+        listingId = productId;
+        if (historyMode === 'push') window.history.pushState(null, '', 'chat.php?conversation=' + encodeURIComponent(id));
+        markActiveConversation();
+
+        const saved = savedThreads.get(threadKey(id, productId));
+        active = {
+            controller: new AbortController(),
+            revealed: true,
+            isAdmin: sessionScope.isAdmin,
+            canSubmitReports: sessionScope.canSubmitReports,
+        };
+        const scope = active;
+        draft = saved?.draft ?? '';
+        pending = saved?.pending ?? null;
+        draftTarget = saved?.draftTarget ?? null;
+        oldestId = saved?.oldestId ?? null;
+        latestId = saved?.latestId ?? null;
+        initialThreadLoaded = saved?.initialThreadLoaded ?? false;
+        hasOlder = saved?.hasOlder ?? false;
+        composerReady = false;
+        messages.clear();
+        $messages.empty();
+        $historyStatus.empty();
+        $input.val('').prop('disabled', true);
+        $send.prop('disabled', true);
+        $composeStatus.empty();
+        $historyOlder.toggleClass('hidden', !hasOlder).prop('disabled', !hasOlder);
+        const context = saved?.context ?? inboxItems.get(id);
+        renderHeader(context ?? { peer_name: 'Conversation', listing_title: '' });
+        if (saved?.initialThreadLoaded) {
+            showThread();
+            mergeMessages(saved.messages);
+            historyPane.scrollTop = saved.scrollTop;
+        }
+        void loadTarget(scope, initialThreadLoaded).finally(() => {
+            if (active === scope) schedulePoll(scope);
+        });
     }
 
     function showThread() {
         $empty.addClass('hidden');
-        $main.removeClass('hidden');
+        $main.removeClass('hidden').attr('aria-busy', 'false');
         composerReady = true;
         renderComposer(active);
     }
@@ -366,11 +468,20 @@ export async function initChat() {
         composerReady = false;
         $input.val('').prop('disabled', true);
         $send.prop('disabled', true);
-        $main.addClass('hidden');
+        $main.addClass('hidden').attr('aria-busy', 'false');
         $empty.removeClass('hidden');
         $threadStatus.text(message);
         $threadRetry.toggleClass('hidden', !retry);
         $reopenListing.addClass('hidden').removeAttr('href');
+    }
+
+    function showThreadLoading() {
+        composerReady = false;
+        $input.prop('disabled', true);
+        $send.prop('disabled', true);
+        $empty.addClass('hidden');
+        $main.removeClass('hidden').attr('aria-busy', 'true');
+        $historyStatus.text('Loading conversation…');
     }
 
     function showUnavailable(listing) {
@@ -411,7 +522,7 @@ export async function initChat() {
         const readingThread = initialThreadLoaded && composerReady;
         try {
             if (readingThread) await catchUp(scope);
-            else await checkViewer(scope);
+            else await checkViewer(sessionScope);
         } catch (error) {
             if (!recoverable(scope, error) || !readingThread) return;
             if (error.status === 404) {
@@ -426,7 +537,7 @@ export async function initChat() {
     }
 
     async function loadTarget(scope, quiet = false) {
-        if (invalidTarget) {
+        if (conversationId !== null && listingId !== null) {
             showThreadStatus('Open one listing or conversation at a time.');
             return;
         }
@@ -434,7 +545,7 @@ export async function initChat() {
             showThreadStatus('Select a conversation or start one from a listing.');
             return;
         }
-        if (!quiet) showThreadStatus(scope.revealed ? 'Loading conversation…' : '');
+        if (!quiet) showThreadLoading();
         try {
             if (initialThreadLoaded) {
                 await catchUp(scope);
@@ -526,7 +637,7 @@ export async function initChat() {
             $input.val('');
             if (draftTarget) {
                 selectConversation(result.conversation_id);
-                await Promise.all([loadInbox(scope), loadTarget(scope)]);
+                await Promise.all([loadInbox(sessionScope, null, true), loadTarget(scope)]);
             } else {
                 mergeMessages([result.message], 'bottom');
                 // Only thread pages advance the polling cursor.
@@ -554,37 +665,48 @@ export async function initChat() {
     }
 
     async function resume() {
-        if (document.hidden || stopped || active) return;
+        if (document.hidden || stopped || sessionScope) return;
         const scope = { controller: new AbortController(), revealed: false };
-        active = scope;
+        sessionScope = scope;
         $sessionRetry.addClass('hidden');
         $sessionStatus.text('Checking your messaging session…');
         try {
-            if (!await checkViewer(scope)) return;
-            $sessionStatus.text(conversationId !== null || listingId !== null
-                ? 'Loading conversation and inbox…' : 'Loading your conversations…');
-            await Promise.all([loadInbox(scope), loadTarget(scope)]);
-            if (active !== scope) return;
             const user = await checkViewer(scope);
             if (!user) return;
             updateNavigation(user);
             scope.revealed = true;
             $private.removeClass('hidden');
             $sessionState.addClass('hidden');
-            historyPane.scrollTop = historyPane.scrollHeight;
-            renderComposer(scope);
-            schedulePoll(scope);
+            switchTarget(conversationId, listingId, 'none');
+            await loadInbox(scope);
         } catch (error) {
             if (!recoverable(scope, error)) return;
-            active = null;
+            sessionScope = null;
             $sessionStatus.text('Could not verify your messaging session.');
             $sessionRetry.removeClass('hidden');
         }
     }
 
     $sessionRetry.on('click', resume);
-    $inboxRetry.on('click', () => { if (active) void loadInbox(active); });
-    $inboxOlder.on('click', () => { if (active && inboxBeforeId) void loadInbox(active, inboxBeforeId); });
+    $inboxRetry.on('click', () => { if (sessionScope) void loadInbox(sessionScope); });
+    $inboxOlder.on('click', () => { if (sessionScope && inboxBeforeId) void loadInbox(sessionScope, inboxBeforeId); });
+    $inbox.on('click', '[data-conversation-id]', function (event) {
+        if (event.isDefaultPrevented() || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+            || (event.button != null && event.button !== 0)) return;
+        event.preventDefault();
+        openConversation(this.dataset.conversationId, 'push');
+    });
+    window.addEventListener('popstate', () => {
+        const target = new URLSearchParams(window.location.search);
+        const id = target.get('conversation')?.toLowerCase() ?? null;
+        const productId = target.get('id');
+        if (!sessionScope?.revealed) {
+            conversationId = id;
+            listingId = productId;
+        } else if (id !== conversationId || productId !== listingId) {
+            switchTarget(id, productId, 'none');
+        }
+    });
     $threadRetry.on('click', () => { if (active) void loadTarget(active); });
     $historyOlder.on('click', () => { if (active && hasOlder) void loadOlder(active); });
     $input.on('input', () => {
@@ -604,10 +726,10 @@ export async function initChat() {
 
     function refresh() {
         if (document.hidden) return;
-        if (!active) {
+        if (!sessionScope) {
             void resume();
-        } else if (active.revealed) {
-            void loadInbox(active, null, true);
+        } else if (active && sessionScope.revealed) {
+            void loadInbox(sessionScope, null, true);
             if (draftTarget && composerReady && !active.sending) void loadTarget(active, true);
             void pollChat(active);
         }
@@ -619,7 +741,7 @@ export async function initChat() {
     });
     window.addEventListener('focus', refresh);
     window.addEventListener('storage', event => {
-        const scope = active;
+        const scope = sessionScope;
         if (scope && event.key === SESSION_CHANGE_KEY && event.newValue) {
             checkViewer(scope).catch(error => recoverable(scope, error));
         }

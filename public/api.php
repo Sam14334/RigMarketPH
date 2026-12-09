@@ -5,7 +5,10 @@ require_once dirname(__DIR__) . '/app/db.php';
 require_once dirname(__DIR__) . '/app/data.php';
 require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/listings.php';
+require_once dirname(__DIR__) . '/app/sellers.php';
 require_once dirname(__DIR__) . '/app/chat.php';
+require_once dirname(__DIR__) . '/app/offers.php';
+require_once dirname(__DIR__) . '/app/reservations.php';
 require_once dirname(__DIR__) . '/app/moderation.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -29,6 +32,7 @@ try {
         'categories' => categories_action(),
         'products' => products_action(),
         'product' => product_action(),
+        'seller_profile' => seller_profile_action(),
         'sign_upload' => sign_upload_action(),
         'create_listing' => create_listing_action(),
         'my_listings' => my_listings_action(),
@@ -40,6 +44,17 @@ try {
         'chat_inbox' => chat_inbox_action(),
         'chat_thread' => chat_thread_action(),
         'chat_send' => chat_send_action(),
+        'offer_token' => offer_token_action(),
+        'offers_inbox' => offers_inbox_action(),
+        'listing_reservation' => listing_reservation_action(),
+        'listing_reservation_candidates' => listing_reservation_candidates_action(),
+        'reserve_listing' => reserve_listing_action(),
+        'offers_listing_groups' => offers_listing_groups_action(),
+        'create_offer' => offer_mutation_action('create'),
+        'counter_offer' => offer_mutation_action('counter'),
+        'accept_offer' => offer_mutation_action('accept'),
+        'decline_offer' => offer_mutation_action('decline'),
+        'withdraw_offer' => offer_mutation_action('withdraw'),
         'report_token' => report_token_action(),
         'submit_moderation_report' => submit_moderation_report_action(),
         'admin_moderation_data' => admin_moderation_data_action(),
