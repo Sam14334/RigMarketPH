@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
+const CONTACT_EMAIL_MAX_LENGTH = 150;
+
 final class AccountLookupUnavailable extends RuntimeException
 {
 }
@@ -23,6 +25,12 @@ function inquiry_from_input(array $input, bool $fallback = false): array
         'issue' => input_text($input, 'issue') ?: ($fallback ? 'General' : ''),
         'message' => input_text($input, 'message', $fallback ? input_text($input, 'inquiry') : ''),
     ];
+}
+
+function contact_email_is_valid(string $email): bool
+{
+    return strlen($email) <= CONTACT_EMAIL_MAX_LENGTH
+        && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
 }
 
 function current_user(): ?array

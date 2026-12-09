@@ -25,7 +25,7 @@ const PAGE_LOADERS = {
     products: () => import('./pages/market.js').then(m => m.initMarket()),
     details: () => import('./pages/details.js?v=20261208-2').then(m => m.initDetails()),
     seller: () => import('./pages/seller.js').then(m => m.initSeller()),
-    listing: () => import('./pages/listing-create.js').then(m => m.initListing()),
+    listing: () => import('./pages/listing-create.js?v=20261209-3').then(m => m.initListing()),
     'my-listings': () => import('./pages/my-listings.js?v=20261208-1').then(m => m.initMyListings()),
     offers: () => import('./pages/offers.js?v=20261208-1').then(m => m.initOffers()),
     'edit-listing': () => import('./pages/listing-edit.js').then(m => m.initEditListing()),

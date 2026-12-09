@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 const LISTING_STATUSES = ['Available', 'Reserved', 'Sold'];
+const LISTING_TITLE_MAX_LENGTH = 255;
 const MY_LISTINGS_PAGE_SIZE = 20;
 const LISTING_EDIT_FIELDS = 'id,title,category_id,price,condition,location,specs,description';
 
@@ -119,14 +120,39 @@ function owned_listing_action(): never
     json_response(['ok' => true, 'data' => require_listing_result($rows, 'Could not load the listing.')]);
 }
 
+function listing_title_is_valid(string $title): bool
+{
+    return !str_contains($title, "\0")
+        && preg_match('/[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u', $title) === 1
+        && preg_match('/\A.{1,' . LISTING_TITLE_MAX_LENGTH . '}\z/us', $title) === 1;
+}
+
+function listing_price(mixed $value): ?string
+{
+    if (is_float($value)) {
+        $value = json_encode($value, JSON_PRESERVE_ZERO_FRACTION);
+    }
+    if (!is_string($value) && !is_int($value)) {
+        return null;
+    }
+
+    $price = trim((string) $value);
+    if (str_starts_with($price, '.')) {
+        $price = '0' . $price;
+    }
+    if (preg_match('/\A[0-9]{1,10}(?:\.[0-9]{1,2})?\z/', $price) !== 1 || (float) $price <= 0) {
+        return null;
+    }
+    return $price;
+}
+
 function update_listing_action(): never
 {
     $user = require_listing_mutation();
     $body = post_body();
     $id = require_listing_id($body);
     $categoryId = listing_integer($body['category_id'] ?? null);
-    $priceInput = $body['price'] ?? null;
-    $price = is_string($priceInput) || is_int($priceInput) || is_float($priceInput) ? trim((string) $priceInput) : '';
+    $price = listing_price($body['price'] ?? null);
     $fields = [
         'title' => input_text($body, 'title'),
         'condition' => input_text($body, 'condition'),
@@ -135,12 +161,15 @@ function update_listing_action(): never
         'description' => input_text($body, 'description'),
     ];
 
-    foreach (['title' => 255, 'condition' => 50, 'location' => 150] as $field => $limit) {
+    if (!listing_title_is_valid($fields['title'])) {
+        api_error('Enter a listing title of up to ' . LISTING_TITLE_MAX_LENGTH . ' characters.', 422);
+    }
+    foreach (['condition' => 50, 'location' => 150] as $field => $limit) {
         if (preg_match('/^.{1,' . $limit . '}$/usD', $fields[$field]) !== 1) {
-            api_error('Enter a valid title, condition, and location.', 422);
+            api_error('Enter a valid condition and location.', 422);
         }
     }
-    if (preg_match('/^[0-9]{1,10}(?:\.[0-9]{1,2})?$/D', $price) !== 1 || (float) $price <= 0) {
+    if ($price === null) {
         api_error('Enter a positive price with up to two decimal places.', 422);
     }
     if ($categoryId === null) {
