@@ -274,6 +274,9 @@ function create_listing_action(): never
         }
         if (in_array($responseStatus, [400, 401, 404, 405, 409, 422], true)) {
             rollback_uploaded_media($ownerId, $media);
+            if ($responseStatus === 422) {
+                api_error('Please select a valid listing category.', 422);
+            }
             api_error('Failed to save product in database.', 500);
         }
 

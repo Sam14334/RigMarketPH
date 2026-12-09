@@ -537,6 +537,7 @@ SET search_path = ''
 AS $$
 DECLARE
     saved_product public.products%ROWTYPE;
+    failed_constraint TEXT;
 BEGIN
     PERFORM id FROM public.users WHERE id = (p_product->>'user_id')::INT FOR UPDATE;
     IF EXISTS (
@@ -562,6 +563,13 @@ BEGIN
     FROM jsonb_populate_recordset(NULL::public.listing_images, p_media);
 
     RETURN to_jsonb(saved_product);
+EXCEPTION
+    WHEN foreign_key_violation THEN
+        GET STACKED DIAGNOSTICS failed_constraint = CONSTRAINT_NAME;
+        IF failed_constraint = 'products_category_id_fkey' THEN
+            RAISE EXCEPTION 'The selected listing category no longer exists.' USING ERRCODE = 'PT422';
+        END IF;
+        RAISE;
 END;
 $$;
 
@@ -1512,4 +1520,20 @@ GRANT EXECUTE ON FUNCTION public.listing_reservation_context(INT, INT),
     TO service_role;
 
 NOTIFY pgrst, 'reload schema';
+-- Visible marketplace listings for database reporting.
+CREATE OR REPLACE VIEW public.visible_marketplace_listings
+WITH (security_invoker = true) AS
+SELECT
+    listing.id,
+    listing.title,
+    listing.price,
+    listing.status,
+    COALESCE(category.name, 'Other') AS category_name
+FROM public.products AS listing
+LEFT JOIN public.categories AS category ON category.id = listing.category_id
+WHERE listing.deletion_started_at IS NULL AND listing.moderated_at IS NULL;
+
+REVOKE ALL ON public.visible_marketplace_listings FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.visible_marketplace_listings TO service_role;
+
 COMMIT;
