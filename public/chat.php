@@ -70,7 +70,7 @@ $viewerId = (string) $_SESSION['user']['id'];
                 <header class="chat-thread-header">
                     <div class="chat-thread-header-row">
                         <div class="chat-peer-block">
-                            <span id="chat-peer-avatar" class="chat-peer-avatar" aria-hidden="true"></span>
+                            <span id="chat-peer-avatar" class="chat-peer-avatar rm-avatar" aria-hidden="true"></span>
                             <div class="chat-peer-meta">
                                 <h2 id="chat-peer-name" class="chat-peer-name"></h2>
                                 <div class="chat-listing-context">

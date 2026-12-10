@@ -18,11 +18,12 @@ import {
     formatPrice,
     listingStatus,
     generateProductCard,
-} from '../core/catalog.js';
+} from '../core/catalog.js?v=20261210-2';
 import { initReportDialog } from './report.js';
-import { initListingOffer } from './offers.js?v=20261208-1';
+import { initListingOffer } from './offers.js?v=20261210-2';
+import { avatarContents } from '../components/avatar.js';
 import { getSession, request } from '../core/api.js';
-import { initListingReservation } from '../components/reservation.js?v=20261208-1';
+import { initListingReservation } from '../components/reservation.js?v=20261210-2';
 
 function renderGallery(product) {
     const mediaItems = [...(product.listing_images ?? [])].sort((a, b) => {
@@ -138,6 +139,7 @@ export async function initDetails() {
     $('#detail-brand').text(product.brand || 'Other');
     const sellerName = product.seller_name || product.sellerName || 'Anonymous User';
     const sellerId = Number(product.user_id);
+    $('#detail-seller-avatar').html(avatarContents(sellerName, product.seller_photo_url));
     $('#detail-seller').text(sellerName);
     if (!moderationView && Number.isSafeInteger(sellerId) && sellerId > 0) {
         const href = 'seller.php?id=' + sellerId;

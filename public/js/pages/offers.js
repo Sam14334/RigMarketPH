@@ -1,5 +1,6 @@
 import { generateClientId, request, SESSION_CHANGE_KEY } from '../core/api.js';
-import { formatPrice } from '../core/catalog.js';
+import { formatPrice } from '../core/catalog.js?v=20261210-2';
+import { avatarMarkup } from '../components/avatar.js';
 
 function offerHeaders(viewer) {
     return { 'X-Offer-Viewer': viewer };
@@ -161,6 +162,10 @@ export function initListingOffer(product, user) {
         const detail = document.createElement('span');
         detail.className = 'text-sm text-slate-300 break-words';
         detail.textContent = owner ? offer.peer_name + ' · ' + offer.status : offer.status;
+        if (owner) {
+            detail.classList.add('inline-flex', 'items-center', 'gap-2');
+            $(detail).prepend(avatarMarkup(offer.peer_name, offer.photo_url));
+        }
         offerLink.append(amount, detail);
         row.append(offerLink);
         return row;
@@ -433,8 +438,10 @@ export function initOffers() {
             : $('<span>').text(offer.listing_title);
         const price = formatOfferPrice(offer.amount);
         const peer = (offer.is_buyer ? 'Seller · ' : 'Buyer · ') + offer.peer_name;
+        const $peer = $('<span class="inline-flex items-center gap-2">')
+            .append($(avatarMarkup(offer.peer_name, offer.photo_url)), $('<span>').text(peer));
         const heading = $('<h2 class="text-lg font-bold text-white break-words">');
-        if (productId) heading.text(peer);
+        if (productId) heading.append($peer);
         else heading.append(title);
         let status = offer.status;
         if (status === 'Pending') {
@@ -446,7 +453,7 @@ export function initOffers() {
                 $('<div class="flex flex-wrap items-start justify-between gap-3">').append(
                     $('<div class="min-w-0">').append(
                         heading,
-                        productId ? null : $('<p class="text-sm text-slate-300 break-words">').text(peer),
+                        productId ? null : $('<p class="text-sm text-slate-300 break-words">').append($peer),
                     ),
                     $('<span class="rounded bg-slate-700 px-3 py-1 text-sm font-semibold">')
                         .text(status),

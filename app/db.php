@@ -150,6 +150,38 @@ function supabase_storage_public_url(string $bucket, string $path): string
     return rtrim($baseUrl, '/') . '/storage/v1/object/public/' . rawurlencode($bucket) . '/' . supabase_storage_path_encode($path);
 }
 
+function supabase_storage_upload(string $bucket, string $path, string $contents, string $mime): bool
+{
+    $baseUrl = env('SUPABASE_URL');
+    $key = env('SUPABASE_SECRET_KEY');
+    if ($baseUrl === null || $key === null) {
+        throw new SupabaseNotConfigured('Set SUPABASE_URL and SUPABASE_SECRET_KEY.');
+    }
+
+    $url = rtrim($baseUrl, '/') . '/storage/v1/object/' . rawurlencode($bucket) . '/' . supabase_storage_path_encode($path);
+    $headers = ['apikey: ' . $key, 'Content-Type: ' . $mime];
+    if (str_starts_with($key, 'eyJ')) {
+        $headers[] = 'Authorization: Bearer ' . $key;
+    }
+
+    $request = curl_init($url);
+    if ($request === false) {
+        return false;
+    }
+    curl_setopt_array($request, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_POSTFIELDS => $contents,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 15,
+    ]);
+
+    $response = curl_exec($request);
+    $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+    return $response !== false && $status >= 200 && $status < 300;
+}
+
 /**
  * Issue a short-lived signed upload URL for direct browser-to-Supabase PUT upload.
  *

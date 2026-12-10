@@ -18,7 +18,7 @@ require_once dirname(__DIR__) . '/app/layout.php';
 
         <header id="seller-profile" class="hidden bg-slate-800 border border-slate-700 rounded-xl p-6 mb-6">
             <div class="flex items-center gap-4">
-                <span id="seller-initial" class="text-xl rounded-full bg-brand text-white font-bold px-4 py-2" aria-hidden="true"></span>
+                <span id="seller-avatar" class="rm-avatar rm-user-avatar rm-avatar-profile" aria-hidden="true"></span>
                 <h1 id="seller-name" class="text-2xl font-bold text-white break-words min-w-0"></h1>
             </div>
         </header>

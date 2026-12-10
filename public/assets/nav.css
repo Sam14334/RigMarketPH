@@ -230,6 +230,31 @@ body.rm-page-leaving > :not(nav):not(script):not(style):not(dialog) {
     flex-shrink: 0;
 }
 
+.rm-avatar {
+    position: relative;
+    overflow: hidden;
+}
+
+.rm-avatar-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #334155;
+}
+
+.rm-avatar-seller {
+    width: 34px;
+    height: 34px;
+}
+
+.rm-avatar-profile {
+    width: 56px;
+    height: 56px;
+    font-size: 1.25rem;
+}
+
 .rm-user-name {
     max-width: 120px;
     overflow: hidden;

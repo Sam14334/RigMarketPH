@@ -557,6 +557,8 @@ $pageTitle = 'Admin Dashboard';
         }
         .adm-btn-neutral { background: #334155; color: #f1f5f9; border: 1px solid #475569; }
         .adm-btn-neutral:hover { background: #475569; color: #ffffff; }
+        #adm-inquiries-older.hidden { display: none; }
+        #adm-pagination .adm-btn:disabled { opacity: 0.5; cursor: default; }
         .adm-btn-brand { background: #D2232A; color: #ffffff; border: 1px solid #D2232A; }
         .adm-btn-brand:hover { background: #A81C21; border-color: #A81C21; }
         .adm-btn-amber { background: rgba(245, 158, 11, 0.14); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
@@ -792,6 +794,10 @@ $pageTitle = 'Admin Dashboard';
                         <span>Listings</span>
                         <span id="adm-count-listings" class="adm-tab-count adm-tabular">0</span>
                     </button>
+                    <button id="adm-tab-inquiries" type="button" role="tab" aria-selected="false" aria-controls="adm-panel-inquiries" data-adm-tab="inquiries" class="adm-tab-btn">
+                        <i class="fas fa-envelope text-xs" aria-hidden="true"></i>
+                        <span>Contact inquiries</span>
+                    </button>
                 </div>
             </div>
 
@@ -806,7 +812,7 @@ $pageTitle = 'Admin Dashboard';
                     </div>
                     <div class="adm-search-wrap">
                         <i class="fas fa-search adm-search-icon" aria-hidden="true"></i>
-                        <input type="text" id="adm-reports-search" class="adm-search-input" placeholder="Search reports…">
+                        <input type="text" id="adm-reports-search" class="adm-search-input" maxlength="1000" placeholder="Search reports…">
                     </div>
                 </div>
                 <div id="adm-reports-list" class="adm-queue-list"></div>
@@ -823,7 +829,7 @@ $pageTitle = 'Admin Dashboard';
                     </div>
                     <div class="adm-search-wrap">
                         <i class="fas fa-search adm-search-icon" aria-hidden="true"></i>
-                        <input type="text" id="adm-users-search" class="adm-search-input" placeholder="Search name or email…">
+                        <input type="text" id="adm-users-search" class="adm-search-input" maxlength="1000" placeholder="Search name or email…">
                     </div>
                 </div>
                 <div class="adm-user-groups">
@@ -917,7 +923,7 @@ $pageTitle = 'Admin Dashboard';
                     </div>
                     <div class="adm-search-wrap">
                         <i class="fas fa-search adm-search-icon" aria-hidden="true"></i>
-                        <input type="text" id="adm-listings-search" class="adm-search-input" placeholder="Search title, seller, city…">
+                        <input type="text" id="adm-listings-search" class="adm-search-input" maxlength="1000" placeholder="Search title, seller, city…">
                     </div>
                 </div>
                 <div class="adm-table-wrap custom-scrollbar">
@@ -935,6 +941,35 @@ $pageTitle = 'Admin Dashboard';
                     </table>
                 </div>
             </div>
+
+            <div id="adm-panel-inquiries" role="tabpanel" aria-labelledby="adm-tab-inquiries" class="adm-panel hidden">
+                <div class="adm-toolbar">
+                    <button id="adm-inquiries-refresh" class="adm-btn adm-btn-neutral" type="button">Refresh</button>
+                </div>
+                <p id="adm-inquiries-status" role="status" class="text-sm text-slate-300 mb-3"></p>
+                <div class="adm-table-wrap custom-scrollbar">
+                    <table class="adm-table" aria-label="Contact inquiries">
+                        <thead>
+                            <tr>
+                                <th scope="col">Ticket</th>
+                                <th scope="col">Sender</th>
+                                <th scope="col">Issue</th>
+                                <th scope="col">Received</th>
+                                <th scope="col" class="text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adm-inquiries-list"></tbody>
+                    </table>
+                </div>
+                <button id="adm-inquiries-older" type="button" class="adm-btn adm-btn-neutral mt-4 hidden">Load older inquiries</button>
+            </div>
+            <nav id="adm-pagination" class="hidden mt-4" aria-label="Moderation results pages">
+                <div class="flex items-center justify-end gap-3">
+                    <button id="adm-page-prev" type="button" class="adm-btn adm-btn-neutral" disabled>Previous</button>
+                    <span id="adm-page-status" class="text-sm text-slate-300" role="status"></span>
+                    <button id="adm-page-next" type="button" class="adm-btn adm-btn-neutral" disabled>Next</button>
+                </div>
+            </nav>
         </section>
     </main>
 
@@ -990,6 +1025,38 @@ $pageTitle = 'Admin Dashboard';
             <div class="adm-modal-footer">
                 <button type="button" data-close-modal="adm-confirm-modal" class="adm-btn adm-btn-neutral">Cancel</button>
                 <button type="button" id="adm-confirm-submit" class="adm-btn adm-btn-danger">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="adm-inquiry-modal" class="adm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adm-inquiry-title">
+        <div class="adm-modal-card">
+            <div class="adm-modal-header">
+                <h2 id="adm-inquiry-title" class="text-lg font-bold text-white">Contact inquiry <span data-inquiry-value id="adm-inquiry-ticket"></span></h2>
+                <button id="adm-close-inquiry" type="button" data-close-modal="adm-inquiry-modal" aria-label="Close inquiry" class="text-slate-400 hover:text-white cursor-pointer">
+                    <i class="fas fa-times text-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="adm-modal-body custom-scrollbar space-y-4">
+                <dl class="adm-modal-box grid gap-3">
+                    <div>
+                        <dt class="adm-modal-label">Sender</dt>
+                        <dd id="adm-inquiry-sender" data-inquiry-value class="text-sm text-slate-100 break-words"></dd>
+                        <dd id="adm-inquiry-email" data-inquiry-value class="text-sm text-slate-300 break-words"></dd>
+                    </div>
+                    <div>
+                        <dt class="adm-modal-label">Issue</dt>
+                        <dd id="adm-inquiry-topic" data-inquiry-value class="text-sm text-slate-300 break-words"></dd>
+                    </div>
+                    <div>
+                        <dt class="adm-modal-label">Received</dt>
+                        <dd id="adm-inquiry-date" data-inquiry-value class="text-sm text-slate-300"></dd>
+                    </div>
+                </dl>
+                <section class="adm-modal-box" aria-labelledby="adm-inquiry-message-heading">
+                    <h3 id="adm-inquiry-message-heading" class="adm-modal-label">Message</h3>
+                    <p id="adm-inquiry-message" data-inquiry-value class="text-sm text-white whitespace-pre-wrap break-words"></p>
+                </section>
             </div>
         </div>
     </div>

@@ -58,6 +58,8 @@ try {
         'report_token' => report_token_action(),
         'submit_moderation_report' => submit_moderation_report_action(),
         'admin_moderation_data' => admin_moderation_data_action(),
+        'admin_moderation_page' => admin_moderation_page_action(),
+        'admin_contact_inquiries' => admin_contact_inquiries_action(),
         'admin_listing' => admin_listing_action(),
         'apply_moderation_action' => apply_moderation_action(),
         'support_data' => support_data_action(),
@@ -345,7 +347,12 @@ function catalog_products(): ?array
         'order' => 'id.desc',
     ]);
 
-    return $rows === null ? null : array_map(normalize_product(...), $rows);
+    if ($rows === null) {
+        return null;
+    }
+
+    $sellers = profile_cards(array_column($rows, 'user_id'));
+    return array_map(static fn (array $product): array => normalize_product($product, $sellers), $rows);
 }
 
 function catalog_product(int $id, bool $includeModerated = false): ?array
@@ -365,12 +372,18 @@ function catalog_product(int $id, bool $includeModerated = false): ?array
         return $rows;
     }
 
-    return normalize_product($rows[0]);
+    $sellers = profile_cards([$rows[0]['user_id']], activeOnly: !$includeModerated);
+    return normalize_product($rows[0], $sellers);
 }
 
-function normalize_product(array $product): array
+function normalize_product(array $product, array $sellers = []): array
 {
     $product['category'] = $product['categories']['name'] ?? $product['category'] ?? 'Other';
+    $seller = $sellers[(int) ($product['user_id'] ?? 0)] ?? null;
+    if ($seller !== null) {
+        $product['seller_name'] = $seller['name'];
+        $product['seller_photo_url'] = $seller['photo_url'];
+    }
     $mediaItems = is_array($product['listing_images'] ?? null) ? $product['listing_images'] : [];
     $product['has_video'] = false;
     foreach ($mediaItems as $item) {

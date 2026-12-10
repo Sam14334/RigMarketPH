@@ -67,6 +67,9 @@ function reservation_rpc(string $function, array $arguments): never
 {
     $result = supabase_request('rpc/' . $function, method: 'POST', body: $arguments, serverOnly: true);
     if (($result['ok'] ?? false) === true) {
+        if ($function === 'listing_reservation_candidates') {
+            $result['data']['items'] = array_map(profile_photo_for_response(...), $result['data']['items']);
+        }
         json_response($result);
     }
 

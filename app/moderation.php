@@ -102,6 +102,54 @@ function admin_moderation_data_action(): never
     moderation_get();
     $admin = require_admin_api();
     $data = moderation_rpc('admin_moderation_data', ['p_admin' => (int) $admin['id']]);
+    $profiles = profile_cards(array_column($data['users'], 'id'), activeOnly: false);
+    foreach ($data['users'] as &$user) {
+        $user['photo_url'] = $profiles[(int) $user['id']]['photo_url'] ?? null;
+    }
+    unset($user);
+    json_response(['ok' => true, 'data' => $data]);
+}
+
+function admin_moderation_page_action(): never
+{
+    moderation_get();
+    $admin = require_admin_api();
+    $tab = $_GET['tab'] ?? '';
+    $page = listing_integer($_GET['page'] ?? 1);
+    $status = $_GET['status'] ?? 'All';
+    $search = $_GET['search'] ?? '';
+    $userId = listing_integer($_GET['user_id'] ?? null);
+    $statuses = match ($tab) {
+        'reports' => ['All', 'Open', 'Dismissed', 'Resolved'],
+        'users' => ['All', 'Active', 'Suspended', 'Banned'],
+        'listings' => ['All', 'Available', 'Reserved', 'Hidden', 'Sold'],
+        default => [],
+    };
+    if ($page === null || !in_array($status, $statuses, true)
+        || !is_string($search) || preg_match('/\A[^\x00]{0,1000}\z/u', $search) !== 1
+        || (isset($_GET['user_id']) && ($userId === null || $tab !== 'listings'))) {
+        api_error('Invalid moderation page.', 422);
+    }
+
+    $data = moderation_rpc('admin_moderation_page', [
+        'p_admin' => (int) $admin['id'],
+        'p_tab' => $tab,
+        'p_page' => $page,
+        'p_status' => $status,
+        'p_search' => trim($search),
+        'p_user_id' => $userId,
+        'p_include_summary' => ($_GET['summary'] ?? '') === '1',
+    ]);
+    if ($tab === 'users') {
+        $data['items'] = array_map('profile_photo_for_response', $data['items']);
+    } elseif ($tab === 'reports') {
+        foreach ($data['items'] as &$report) {
+            if ($report['targetUser'] !== null) {
+                $report['targetUser'] = profile_photo_for_response($report['targetUser']);
+            }
+        }
+        unset($report);
+    }
     json_response(['ok' => true, 'data' => $data]);
 }
 
@@ -117,6 +165,39 @@ function admin_listing_action(): never
         api_error('Listing not found.', 404);
     }
     json_response(['ok' => true, 'data' => $listing]);
+}
+
+function admin_contact_inquiries_action(): never
+{
+    moderation_get();
+    require_admin_api();
+
+    $beforeId = listing_integer($_GET['before_id'] ?? null);
+    if (isset($_GET['before_id']) && $beforeId === null) {
+        api_error('Invalid inquiry page.', 422);
+    }
+
+    $pageSize = 20;
+    $query = [
+        'select' => 'id,name,email,category,issue,message,created_at',
+        'order' => 'id.desc',
+        'limit' => $pageSize + 1,
+    ];
+    if ($beforeId !== null) {
+        $query['id'] = 'lt.' . $beforeId;
+    }
+
+    $rows = supabase_request('inquiries', $query, serverOnly: true);
+    if ($rows === null) {
+        api_error('Could not load contact inquiries. Please try again.', 502);
+    }
+
+    $items = array_slice($rows, 0, $pageSize);
+    json_response([
+        'ok' => true,
+        'data' => $items,
+        'next_before_id' => count($rows) > $pageSize ? (int) end($items)['id'] : null,
+    ]);
 }
 
 function apply_moderation_action(): never

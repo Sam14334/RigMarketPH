@@ -11,6 +11,8 @@
  * - Outside-click and Escape-key dismissal for `#nav-user-dropdown`
  */
 
+import { avatarMarkup } from './avatar.js';
+
 const NAV_USER_HINT_KEY = 'rigmarket.nav-user-hint';
 
 function saveNavUserHint(user) {
@@ -208,9 +210,9 @@ export function updateNavigation(user) {
     const currentPage = document.body.dataset.page || '';
     const messagesActive = currentPage === 'chat';
     const offersActive = currentPage === 'offers';
+    const profileActive = currentPage === 'profile';
     const myListingsActive = currentPage === 'my-listings' || currentPage === 'my_listings' || window.location.pathname.endsWith('/my_listings.php');
     const adminActive = currentPage === 'admin' || window.location.pathname.endsWith('/admin.php');
-    const userInitial = (String(user.name || 'U').trim().charAt(0) || 'U').toUpperCase();
 
     const dropdownLink = (href, iconClass, label, isActive) => {
         const $link = $('<a>').attr('href', href).attr('role', 'menuitem')
@@ -230,6 +232,7 @@ export function updateNavigation(user) {
             ),
             $('<p class="rm-dropdown-username"></p>').text(user.name)
         ),
+        dropdownLink('profile.php', 'fa-user', 'My Profile', profileActive),
         dropdownLink('my_listings.php', 'fa-list-ul', 'My Listings', myListingsActive),
         dropdownLink('chat.php', 'fa-comment-dots', 'Messages', messagesActive),
         dropdownLink('offers.php', 'fa-tags', 'Offers', offersActive),
@@ -239,7 +242,7 @@ export function updateNavigation(user) {
     );
 
     const $userBtn = $('<button type="button" id="nav-user-btn" class="rm-user-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="nav-user-dropdown">').append(
-        $('<span class="rm-user-avatar">').text(userInitial),
+        $(avatarMarkup(user.name, user.photo_url)),
         $('<span class="rm-user-name">').text(user.name),
         $('<i class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200" data-user-arrow></i>')
     );
@@ -297,7 +300,7 @@ export function updateNavigation(user) {
 
     mobileAuthTarget.replaceWith(
         $('<div class="rm-mobile-user-card">').append(
-            $('<span class="rm-user-avatar">').text(userInitial),
+            $(avatarMarkup(user.name, user.photo_url)),
             $('<div class="min-w-0 flex-1">').append(
                 $('<div class="rm-dropdown-header-row">').append(
                     $('<p class="rm-dropdown-username"></p>').text(user.name),
@@ -307,6 +310,7 @@ export function updateNavigation(user) {
             )
         ),
         $('<a href="listing.php" class="rm-nav-cta w-full justify-center mb-2"><i class="fas fa-plus-circle text-xs"></i><span>Make a Listing</span></a>'),
+        mobileNavLink('profile.php', 'fa-user', 'My Profile', currentPage === 'profile'),
         mobileNavLink('my_listings.php', 'fa-list-ul', 'My Listings', myListingsActive),
         mobileNavLink('chat.php', 'fa-comment-dots', 'Messages', messagesActive),
         mobileNavLink('offers.php', 'fa-tags', 'Offers', offersActive),
