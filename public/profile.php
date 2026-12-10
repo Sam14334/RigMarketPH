@@ -82,17 +82,18 @@ try {
             <form method="post" enctype="multipart/form-data" action="profile.php" class="space-y-5">
                 <input type="hidden" name="profile_csrf" value="<?= escape($token) ?>">
                 <div class="flex items-center gap-4">
-                    <?php if ($photoUrl !== null): ?>
-                        <img src="<?= escape($photoUrl) ?>" alt="Current profile photo" width="72" height="72" class="rounded-full object-cover w-20 h-20 shrink-0">
-                    <?php else: ?>
-                        <span aria-hidden="true" class="w-20 h-20 shrink-0 rounded-full bg-slate-700 text-slate-300 flex items-center justify-center text-2xl">
-                            <i class="fas fa-user"></i>
-                        </span>
-                    <?php endif; ?>
+                    <span class="rm-avatar rm-user-avatar rm-avatar-settings">
+                        <?php if ($photoUrl !== null): ?>
+                            <img src="<?= escape($photoUrl) ?>" alt="Current profile photo" class="rm-avatar-photo">
+                        <?php else: ?>
+                            <i class="fas fa-user" aria-hidden="true"></i>
+                        <?php endif; ?>
+                    </span>
                     <div class="min-w-0">
-                        <label for="profile-photo" class="block font-semibold mb-1">Profile photo</label>
                         <input id="profile-photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="profile-photo-hint"
-                            class="text-sm w-full text-slate-300">
+                            class="rm-profile-photo-input">
+                        <label for="profile-photo" class="rm-profile-photo-button">Change profile photo</label>
+                        <span id="profile-photo-filename" class="rm-profile-photo-filename" aria-live="polite"></span>
                         <p id="profile-photo-hint" class="text-xs text-slate-400 mt-1">JPG, PNG, or WebP up to 2 MB. Shown on your public seller profile.</p>
                     </div>
                 </div>

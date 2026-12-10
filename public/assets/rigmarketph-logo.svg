@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">RigMarketPH dual-fan graphics card logo</title>
+  <defs>
+    <path id="fan-sweep" d="M-80-195 A211 211 0 0 1 48-206 C63-151 64-104 26-56 L7-67 C0-117-30-156-80-195Z"/>
+    <g id="fan">
+      <circle r="211" fill="#080808"/>
+      <g fill="#cc0826">
+        <use href="#fan-sweep"/>
+        <use href="#fan-sweep" transform="rotate(51.4286)"/>
+        <use href="#fan-sweep" transform="rotate(102.8571)"/>
+        <use href="#fan-sweep" transform="rotate(154.2857)"/>
+        <use href="#fan-sweep" transform="rotate(205.7143)"/>
+        <use href="#fan-sweep" transform="rotate(257.1429)"/>
+        <use href="#fan-sweep" transform="rotate(308.5714)"/>
+      </g>
+      <circle r="204" fill="none" stroke="#080808" stroke-width="14"/>
+      <circle r="72" fill="#080808"/>
+      <circle r="61" fill="#cc0826"/>
+      <circle r="21" fill="#fff"/>
+    </g>
+  </defs>
+  <path fill="#cc0826" fill-rule="evenodd" d="
+    M73 347H140Q155 347 155 363V406L183 383Q190 379 200 379H1092
+    Q1102 379 1109 386L1197 474V765L1107 856Q1100 864 1091 864H824V886
+    Q824 906 805 906H772V921Q772 937 757 937H397Q381 937 381 921V881H366V905
+    Q366 922 350 922H321Q305 922 305 905V864H183Q172 864 160 852V889
+    Q160 906 142 906V944Q142 957 129 957H120Q108 957 108 944V383H73
+    Q58 383 58 369V361Q58 347 73 347Z
+    M404 885H434V915H404Z M458 885H489V915H458Z M512 885H542V915H512Z
+    M566 885H596V915H566Z M619 885H649V915H619Z M673 885H703V915H673Z
+    M725 885H752V915H725Z"/>
+  <path fill="#080808" d="M952 379H987L1197 593V628Z"/>
+  <path fill="#fff" d="M1041 404H1059L1175 523V542Z"/>
+  <use href="#fan" x="402" y="623"/>
+  <use href="#fan" x="861" y="623"/>
+</svg>

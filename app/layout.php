@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+const SITE_LOGO_PATH = 'assets/rigmarketph-logo.svg';
+
 function escape(string $text): string
 {
     return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -12,10 +14,21 @@ function page_head(string $pageTitle): void
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RigMarket PH - <?= escape($pageTitle) ?></title>
+    <link rel="icon" type="image/svg+xml" href="<?= SITE_LOGO_PATH ?>">
     <link rel="stylesheet" href="assets/site.css">
     <link rel="stylesheet" href="assets/nav.css?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/nav.css') ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
           integrity="sha512-9usAa10IRO0HhonpyAIVpjrylPvoDwiPUiKdWk5t3PyolY1cOd4DSE0Ga+ri4AuTroPR5aQvXU9xC6qOPnzFeg==" crossorigin="anonymous">
+<?php
+}
+
+function site_brand(): void
+{
+?>
+    <a href="index.php" class="rm-brand">
+        <img src="<?= SITE_LOGO_PATH ?>" class="rm-brand-logo" width="46" height="28" alt="">
+        <span class="text-xl font-bold tracking-tight text-brand">RigMarket<span class="text-white">PH</span></span>
+    </a>
 <?php
 }
 
@@ -30,10 +43,7 @@ function site_navigation(string $activePage = ''): void
 ?>
     <nav class="rm-nav text-white sticky top-0 z-50 shadow-sm">
         <div class="container mx-auto px-4 rm-nav-inner">
-            <a href="index.php" class="rm-brand">
-                <span class="rm-brand-badge"><i class="fas fa-microchip"></i></span>
-                <span class="text-xl font-bold tracking-tight text-brand">RigMarket<span class="text-white">PH</span></span>
-            </a>
+            <?php site_brand(); ?>
             <div id="desktop-menu" class="rm-desktop-menu">
                 <div class="rm-nav-links">
                     <span id="rm-nav-pill" class="rm-nav-pill" aria-hidden="true"></span>
