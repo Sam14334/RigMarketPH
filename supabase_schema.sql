@@ -29,6 +29,238 @@ CREATE TABLE IF NOT EXISTS public.users (
 
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS profile_photo_path TEXT;
 
+-- SIGNUP EMAIL VERIFICATION
+CREATE TABLE IF NOT EXISTS public.pending_registrations (
+    challenge_id TEXT PRIMARY KEY,
+    email VARCHAR(150) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    code_digest TEXT NOT NULL,
+    issued_at TIMESTAMPTZ NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    failed_attempts SMALLINT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS pending_registrations_issued_at_idx
+    ON public.pending_registrations (issued_at);
+CREATE INDEX IF NOT EXISTS pending_registration_codes_idx
+    ON public.pending_registrations (email, code_digest);
+
+CREATE TABLE IF NOT EXISTS public.registration_rate_events (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    scope TEXT NOT NULL,
+    identifier TEXT NOT NULL,
+    attempted_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS registration_rate_lookup_idx
+    ON public.registration_rate_events (scope, identifier, attempted_at);
+CREATE INDEX IF NOT EXISTS registration_rate_pruning_idx
+    ON public.registration_rate_events (attempted_at);
+
+ALTER TABLE public.pending_registrations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.registration_rate_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.pending_registrations, public.registration_rate_events
+    FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.pending_registrations TO service_role;
+GRANT SELECT, INSERT, DELETE ON TABLE public.registration_rate_events TO service_role;
+-- The pruning routine locks rate events before deleting them.
+GRANT UPDATE (id) ON TABLE public.registration_rate_events TO service_role;
+
+CREATE SCHEMA IF NOT EXISTS registration_private;
+REVOKE ALL ON SCHEMA registration_private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA registration_private TO service_role;
+
+CREATE OR REPLACE FUNCTION registration_private.prune()
+RETURNS void
+LANGUAGE sql
+SET search_path = ''
+AS $$
+    DELETE FROM public.pending_registrations
+    WHERE challenge_id IN (
+        SELECT challenge_id FROM public.pending_registrations
+        WHERE issued_at < statement_timestamp() - interval '24 hours'
+        ORDER BY issued_at LIMIT 100 FOR UPDATE SKIP LOCKED
+    );
+
+    DELETE FROM public.registration_rate_events
+    WHERE id IN (
+        SELECT id FROM public.registration_rate_events
+        WHERE attempted_at < statement_timestamp() - interval '1 hour'
+        ORDER BY attempted_at LIMIT 100 FOR UPDATE SKIP LOCKED
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION registration_private.rate_wait(
+    p_scope TEXT,
+    p_identifier TEXT,
+    p_now TIMESTAMPTZ,
+    p_window INTERVAL,
+    p_limit INTEGER
+)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT greatest(1, ceil(extract(epoch FROM (attempted_at + p_window - p_now)))::integer)
+        FROM public.registration_rate_events
+        WHERE scope = p_scope AND identifier = p_identifier AND attempted_at > p_now - p_window
+        ORDER BY attempted_at DESC OFFSET (p_limit - 1) LIMIT 1
+    ), 0);
+$$;
+
+CREATE OR REPLACE FUNCTION public.issue_registration_code(
+    p_challenge_id TEXT,
+    p_email TEXT,
+    p_ip_key TEXT,
+    p_code_digest TEXT,
+    p_name TEXT,
+    p_password_hash TEXT
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+    v_email text := lower(btrim(p_email));
+    v_previous_digest text;
+    v_now timestamptz;
+    v_retry integer;
+BEGIN
+    PERFORM registration_private.prune();
+
+    -- Serialize rate checks with their event inserts across requests and app servers.
+    PERFORM pg_advisory_xact_lock(hashtextextended('registration:send:ip:' || p_ip_key, 0));
+    PERFORM pg_advisory_xact_lock(hashtextextended('registration:send:email:' || v_email, 0));
+    v_now := clock_timestamp();
+
+    v_retry := greatest(
+        registration_private.rate_wait('send_email', v_email, v_now, interval '60 seconds', 1),
+        registration_private.rate_wait('send_email', v_email, v_now, interval '1 hour', 3),
+        registration_private.rate_wait('send_ip', p_ip_key, v_now, interval '1 hour', 15)
+    );
+    IF v_retry > 0 THEN
+        RETURN jsonb_build_object('status', 'rate_limited', 'retry_after', v_retry);
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.users WHERE lower(email) = v_email) THEN
+        RETURN jsonb_build_object('status', 'account_exists');
+    END IF;
+
+    -- A code cannot prove ownership of two active registrations for the same email.
+    IF EXISTS (
+        SELECT 1 FROM public.pending_registrations
+        WHERE email = v_email AND code_digest = p_code_digest AND expires_at > v_now
+    ) THEN
+        RETURN jsonb_build_object('status', 'code_conflict');
+    END IF;
+
+    IF p_name IS NULL AND p_password_hash IS NULL THEN
+        SELECT code_digest INTO v_previous_digest FROM public.pending_registrations
+        WHERE challenge_id = p_challenge_id AND email = v_email FOR UPDATE;
+        IF NOT FOUND THEN
+            RETURN jsonb_build_object('status', 'missing');
+        END IF;
+        IF v_previous_digest = p_code_digest THEN
+            RETURN jsonb_build_object('status', 'code_conflict');
+        END IF;
+
+        v_now := clock_timestamp();
+        UPDATE public.pending_registrations
+        SET code_digest = p_code_digest, issued_at = v_now,
+            expires_at = v_now + interval '10 minutes', failed_attempts = 0
+        WHERE challenge_id = p_challenge_id;
+    ELSE
+        INSERT INTO public.pending_registrations
+            (challenge_id, email, name, password_hash, code_digest, issued_at, expires_at)
+        VALUES
+            (p_challenge_id, v_email, p_name, p_password_hash, p_code_digest,
+             v_now, v_now + interval '10 minutes');
+    END IF;
+
+    INSERT INTO public.registration_rate_events (scope, identifier, attempted_at)
+    VALUES ('send_email', v_email, v_now), ('send_ip', p_ip_key, v_now);
+
+    RETURN jsonb_build_object('status', 'issued');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.verify_registration_code(
+    p_challenge_id TEXT,
+    p_ip_key TEXT,
+    p_code_digest TEXT
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+    v_pending public.pending_registrations%ROWTYPE;
+    v_user public.users%ROWTYPE;
+    v_now timestamptz;
+    v_retry integer;
+BEGIN
+    PERFORM registration_private.prune();
+    PERFORM pg_advisory_xact_lock(hashtextextended('registration:verify:ip:' || p_ip_key, 0));
+    v_now := clock_timestamp();
+
+    v_retry := registration_private.rate_wait('verify_ip', p_ip_key, v_now, interval '10 minutes', 30);
+    IF v_retry > 0 THEN
+        RETURN jsonb_build_object('status', 'rate_limited', 'retry_after', v_retry);
+    END IF;
+
+    INSERT INTO public.registration_rate_events (scope, identifier, attempted_at)
+    VALUES ('verify_ip', p_ip_key, v_now);
+
+    SELECT * INTO v_pending FROM public.pending_registrations
+    WHERE challenge_id = p_challenge_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('status', 'missing');
+    END IF;
+    IF v_pending.expires_at <= clock_timestamp() THEN
+        RETURN jsonb_build_object('status', 'expired');
+    END IF;
+    IF v_pending.failed_attempts >= 5 THEN
+        RETURN jsonb_build_object('status', 'attempts_exhausted');
+    END IF;
+    IF v_pending.code_digest IS DISTINCT FROM p_code_digest THEN
+        UPDATE public.pending_registrations SET failed_attempts = failed_attempts + 1
+        WHERE challenge_id = p_challenge_id;
+        RETURN jsonb_build_object('status', CASE
+            WHEN v_pending.failed_attempts = 4 THEN 'attempts_exhausted' ELSE 'invalid_code' END);
+    END IF;
+
+    INSERT INTO public.users (name, email, password)
+    SELECT v_pending.name, v_pending.email, v_pending.password_hash
+    WHERE NOT EXISTS (SELECT 1 FROM public.users WHERE lower(email) = v_pending.email)
+    ON CONFLICT (email) DO NOTHING
+    RETURNING * INTO v_user;
+
+    DELETE FROM public.pending_registrations WHERE challenge_id = p_challenge_id;
+    IF v_user.id IS NULL THEN
+        RETURN jsonb_build_object('status', 'account_exists');
+    END IF;
+
+    RETURN jsonb_build_object('status', 'verified', 'user',
+        jsonb_build_object('id', v_user.id, 'name', v_user.name, 'email', v_user.email));
+END;
+$$;
+
+REVOKE ALL ON FUNCTION
+    registration_private.prune(),
+    registration_private.rate_wait(TEXT, TEXT, TIMESTAMPTZ, INTERVAL, INTEGER),
+    public.issue_registration_code(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT),
+    public.verify_registration_code(TEXT, TEXT, TEXT)
+    FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION
+    registration_private.prune(),
+    registration_private.rate_wait(TEXT, TEXT, TIMESTAMPTZ, INTERVAL, INTEGER),
+    public.issue_registration_code(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT),
+    public.verify_registration_code(TEXT, TEXT, TEXT)
+    TO service_role;
+
 -- 2. CATEGORIES TABLE
 CREATE TABLE IF NOT EXISTS public.categories (
     id SERIAL PRIMARY KEY,

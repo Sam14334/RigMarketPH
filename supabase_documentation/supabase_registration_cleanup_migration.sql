@@ -1,4 +1,4 @@
--- Requires the signup verification table already hosted on Supabase.
+-- On a fresh database, run supabase_schema.sql before applying this migration.
 -- Apply as the database owner. These commands are examples:
 -- CALL maintenance_private.preview_expired_registration_challenges(statement_timestamp());
 -- CALL maintenance_private.purge_expired_registration_challenges(NULL);
