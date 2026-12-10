@@ -5,7 +5,9 @@ require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/layout.php';
 
 header('Referrer-Policy: no-referrer');
-header("Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
+$profilePhotoSource = profile_photo_csp_source();
+$imageSources = $profilePhotoSource === null ? "'self'" : "'self' " . $profilePhotoSource;
+header("Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src {$imageSources}; style-src 'self' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
 $chatToken = authenticated_page_token('chat_csrf');
 $viewerId = (string) $_SESSION['user']['id'];
 ?>
