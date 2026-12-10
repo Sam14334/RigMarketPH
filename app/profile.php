@@ -18,6 +18,20 @@ function profile_photo_url(int $userId, ?string $path): ?string
     return profile_photo_path_is_owned($userId, $path) ? supabase_storage_public_url(PROFILE_PHOTO_BUCKET, $path) : null;
 }
 
+function profile_photo_csp_source(): ?string
+{
+    try {
+        $source = supabase_storage_public_url(PROFILE_PHOTO_BUCKET, 'profiles/');
+    } catch (SupabaseNotConfigured) {
+        return null;
+    }
+
+    // A trailing slash restricts the CSP source to this folder and its descendants.
+    return preg_match('~\Ahttps?://(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::[0-9]{1,5})?(?:/[a-z0-9._%-]+)*/\z~i', $source) === 1
+        ? $source
+        : null;
+}
+
 function profile_cards(array $userIds, bool $activeOnly = true): array
 {
     $ids = array_unique(array_filter(array_map('intval', $userIds), static fn (int $id): bool => $id > 0));
