@@ -202,9 +202,7 @@ $activePage = 'index.php';
     <footer class="bg-slate-800 text-slate-400 py-8 border-t border-slate-700">
         <div class="container mx-auto px-4 text-center md:text-left flex flex-col md:flex-row justify-between items-center">
             <div class="mb-4 md:mb-0">
-                <a href="index.php" class="text-xl font-bold text-white tracking-tight">
-                    <i class="fas fa-microchip mr-1"></i>RigMarketPH
-                </a>
+                <?php site_brand(); ?>
                 <p class="text-sm mt-2">Connecting Filipino PC enthusiasts since 2024.</p>
             </div>
             <div class="space-x-4 text-sm">

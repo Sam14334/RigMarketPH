@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/app/db.php';
 require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/layout.php';
+require_once dirname(__DIR__) . '/app/password_reset.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect('index.php', 302);
@@ -16,6 +17,8 @@ try {
         'login' => submit_login(),
         'register' => submit_register(),
         'verify_registration' => submit_verify_registration(),
+        'request_password_reset' => request_password_reset(),
+        'reset_password' => reset_password(),
         'contact' => submit_contact(),
         'logout' => submit_logout(),
         default => redirect('index.php'),
@@ -23,7 +26,11 @@ try {
 } catch (SupabaseNotConfigured $error) {
     error_log('RigMarket PH: ' . $error->getMessage());
     http_response_code(503);
-    $returnUrl = $action === 'contact' ? 'contact.php' : 'login.php';
+    $returnUrl = match ($action) {
+        'contact' => 'contact.php',
+        'request_password_reset', 'reset_password' => 'password-reset.php',
+        default => 'login.php',
+    };
     render_result('Service Unavailable', 'error', 'The database connection is not configured.', 'Go Back', $returnUrl);
 }
 
@@ -320,7 +327,7 @@ function authenticate(string $email, string $password): ?array
         // Upgrade accounts that still use the legacy password format.
         supabase_request(
             'users',
-            ['id' => 'eq.' . (int) $user['id']],
+            ['id' => 'eq.' . (int) $user['id'], 'session_version' => 'eq.' . (int) $user['session_version']],
             'PATCH',
             ['password' => password_hash($password, PASSWORD_BCRYPT)]
         );

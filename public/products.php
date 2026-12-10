@@ -223,7 +223,7 @@ $activePage = 'products.php';
     <footer class="bg-slate-800 text-slate-400 py-8 border-t border-slate-700 mt-auto">
         <div class="container mx-auto px-4 text-center md:text-left flex flex-col md:flex-row justify-between items-center">
             <div class="mb-4 md:mb-0">
-                <a href="index.php" class="text-xl font-bold text-white tracking-tight">RigMarketPH</a>
+                <?php site_brand(); ?>
             </div>
             <div class="space-x-4 text-sm">
                 <a href="about.php" class="hover:text-white transition">About Us</a>
