@@ -3,11 +3,13 @@ require_once dirname(__DIR__) . '/app/layout.php';
 $pageTitle = 'Browse Products';
 require_once dirname(__DIR__) . '/app/data.php';
 $activePage = 'products.php';
+$marketPriceLimit = 999999999;
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <?php page_head($pageTitle); ?>
+    <link rel="stylesheet" href="assets/market-filters.css?v=<?= (int) filemtime(__DIR__ . '/assets/market-filters.css') ?>">
     <style>
         /* Location dropdown bar: custom dark scrollbar for the city list */
         .custom-scrollbar::-webkit-scrollbar {
@@ -156,41 +158,61 @@ $activePage = 'products.php';
         </div>
 
         <div class="flex flex-col md:flex-row gap-6">
-            <button id="filter-toggle-btn" class="md:hidden bg-slate-800 border border-slate-600 p-2 rounded text-center font-semibold mb-2">
-                <i class="fas fa-filter mr-2"></i> Toggle Filters
+            <button type="button" id="filter-toggle-btn" class="market-filter-toggle md:hidden" aria-controls="sidebar-filters" aria-expanded="false">
+                <i class="fas fa-sliders-h mr-2" aria-hidden="true"></i> Filters
             </button>
 
         <!-- sidebar filters -->
-        <aside id="sidebar-filters" class="hidden md:block w-full md:w-1/4 bg-slate-800 border border-slate-700 rounded-lg p-5 h-fit shadow-sm">
-            <h2 class="text-lg font-bold border-b pb-2 mb-4">Filters</h2>
-            
-            <div class="mb-5">
-                <h3 class="font-semibold text-slate-300 mb-2">Category</h3>
-                <div id="category-filters" class="space-y-2 text-sm"></div>
-            </div>
+        <aside id="sidebar-filters" class="market-filters hidden md:block w-full md:w-1/4" aria-labelledby="market-filters-title">
+            <h2 id="market-filters-title" class="market-filters-title">
+                <i class="fas fa-sliders-h" aria-hidden="true"></i>
+                Filters
+            </h2>
 
-            <div class="mb-5">
-                <h3 class="font-semibold text-slate-300 mb-2">Price Range</h3>
-                <div class="flex items-center space-x-2">
-                    <input type="number" id="min-price" placeholder="Min" class="w-1/2 bg-slate-700 text-white border-slate-600 border p-1 rounded text-sm">
-                    <span>-</span>
-                    <input type="number" id="max-price" placeholder="Max" class="w-1/2 bg-slate-700 text-white border-slate-600 border p-1 rounded text-sm">
+            <section class="market-filter-group" aria-labelledby="market-category-title">
+                <h3 id="market-category-title">Category</h3>
+                <div id="category-filters" class="market-filter-options"></div>
+            </section>
+
+            <section class="market-filter-group" aria-labelledby="market-price-title">
+                <h3 id="market-price-title">Price range</h3>
+                <div class="market-price-fields">
+                    <label for="min-price">
+                        Min
+                        <span class="market-price-input">
+                            <span aria-hidden="true">₱</span>
+                            <input type="number" id="min-price" min="0" max="<?= $marketPriceLimit ?>" step="0.01" inputmode="decimal"
+                                aria-describedby="market-price-error" placeholder="0">
+                        </span>
+                    </label>
+                    <label for="max-price">
+                        Max
+                        <span class="market-price-input">
+                            <span aria-hidden="true">₱</span>
+                            <input type="number" id="max-price" min="0" max="<?= $marketPriceLimit ?>" step="0.01" inputmode="decimal"
+                                aria-describedby="market-price-error" placeholder="Any">
+                        </span>
+                    </label>
                 </div>
-            </div>
+                <p id="market-price-error" class="market-price-error" role="status"></p>
+            </section>
 
-            <div class="mb-5">
-                <h3 class="font-semibold text-slate-300 mb-2">Condition</h3>
-                <div class="space-y-2 text-sm">
+            <section class="market-filter-group" aria-labelledby="market-condition-title">
+                <h3 id="market-condition-title">Condition</h3>
+                <div class="market-filter-options">
                     <?php foreach (CONDITIONS as $condition): ?>
-                        <label class="flex items-center cursor-pointer text-slate-300 hover:text-white transition-colors"><input type="checkbox" class="filter-condition mr-2 rounded text-brand" value="<?= escape($condition) ?>"> <?= escape($condition) ?></label>
+                        <label class="market-filter-option">
+                            <input type="checkbox" class="filter-condition" value="<?= escape($condition) ?>">
+                            <span><?= escape($condition) ?></span>
+                        </label>
                     <?php endforeach; ?>
                 </div>
-            </div>
+            </section>
 
-            <div class="mb-5">
-                <h3 class="font-semibold text-slate-300 mb-2">Brands</h3>
-                <div id="brand-filters" class="space-y-2 text-sm"></div>
-            </div>
+            <section class="market-filter-group" aria-labelledby="market-brand-title">
+                <h3 id="market-brand-title">Brands</h3>
+                <div id="brand-filters" class="market-filter-options"></div>
+            </section>
         </aside>
 
         <!-- product listings -->

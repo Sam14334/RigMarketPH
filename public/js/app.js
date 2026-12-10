@@ -14,7 +14,7 @@
  */
 
 import { getSession, SESSION_CHANGE_KEY, generateClientId } from './core/api.js';
-import { initNavigation, updateNavigation, syncGuestNavigation } from './components/navigation.js?v=20261210-2';
+import { initNavigation, updateNavigation, syncGuestNavigation } from './components/navigation.js?v=20261210-3';
 import { initLocationPickers } from './components/location-picker.js';
 import { initAvatarFallbacks } from './components/avatar.js';
 
@@ -23,7 +23,7 @@ import { initAvatarFallbacks } from './components/avatar.js';
  */
 const PAGE_LOADERS = {
     index: () => import('./pages/home.js?v=20261210-2').then(m => m.initHome()),
-    products: () => import('./pages/market.js?v=20261210-2').then(m => m.initMarket()),
+    products: () => import('./pages/market.js?v=20261210-3').then(m => m.initMarket()),
     details: () => import('./pages/details.js?v=20261210-2').then(m => m.initDetails()),
     seller: () => import('./pages/seller.js?v=20261210-2').then(m => m.initSeller()),
     listing: () => import('./pages/listing-create.js?v=20261209-3').then(m => m.initListing()),
@@ -31,7 +31,7 @@ const PAGE_LOADERS = {
     offers: () => import('./pages/offers.js?v=20261210-2').then(m => m.initOffers()),
     'edit-listing': () => import('./pages/listing-edit.js').then(m => m.initEditListing()),
     contact: () => import('./pages/contact.js').then(m => m.initContact()),
-    chat: () => import('./pages/chat.js?v=20261210-2').then(m => m.initChat()),
+    chat: () => import('./pages/chat.js?v=20261210-3').then(m => m.initChat()),
     login: () => import('./pages/auth.js?v=20261207-2').then(m => m.initAuth()),
     profile: () => import('./pages/profile.js').then(m => m.initProfile()),
     admin: () => import('./pages/admin.js?v=20261210-7').then(m => m.initAdmin()),
