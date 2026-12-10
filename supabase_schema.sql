@@ -769,6 +769,8 @@ REVOKE ALL ON FUNCTION public.reserve_listing_media_cleanup(INT, JSONB, BOOLEAN)
 GRANT EXECUTE ON FUNCTION public.reserve_listing_media_cleanup(INT, JSONB, BOOLEAN) TO service_role;
 
 -- Publish the listing and its gallery in the same transaction.
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS negotiable BOOLEAN NOT NULL DEFAULT FALSE;
+
 CREATE OR REPLACE FUNCTION public.create_listing_with_media(p_product JSONB, p_media JSONB)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -790,9 +792,9 @@ BEGIN
     END IF;
 
     INSERT INTO public.products (
-        user_id, title, price, category_id, condition, location, specs, description, image, seller_name, date_posted
+        user_id, title, price, category_id, condition, location, specs, description, image, seller_name, date_posted, negotiable
     )
-    SELECT user_id, title, price, category_id, condition, location, specs, description, image, seller_name, date_posted
+    SELECT user_id, title, price, category_id, condition, location, specs, description, image, seller_name, date_posted, COALESCE(negotiable, FALSE)
     FROM jsonb_populate_record(NULL::public.products, p_product)
     RETURNING * INTO saved_product;
 
@@ -815,6 +817,38 @@ $$;
 
 REVOKE ALL ON FUNCTION public.create_listing_with_media(JSONB, JSONB) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_listing_with_media(JSONB, JSONB) TO service_role;
+-- Owner-only listing form drafts.
+CREATE TABLE IF NOT EXISTS public.listing_drafts (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    fields JSONB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS listing_drafts_owner_idx ON public.listing_drafts (user_id, id DESC);
+ALTER TABLE public.listing_drafts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.listing_drafts FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.listing_drafts TO service_role;
+GRANT USAGE ON SEQUENCE public.listing_drafts_id_seq TO service_role;
+
+CREATE OR REPLACE FUNCTION public.publish_listing_draft(p_draft_id INT, p_product JSONB, p_media JSONB)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+BEGIN
+    DELETE FROM public.listing_drafts
+    WHERE id = p_draft_id AND user_id = (p_product->>'user_id')::INT;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Listing draft not found.' USING ERRCODE = 'PT404';
+    END IF;
+
+    RETURN public.create_listing_with_media(p_product, p_media);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.publish_listing_draft(INT, JSONB, JSONB) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.publish_listing_draft(INT, JSONB, JSONB) TO service_role;
+
 
 -- 8. ADMIN MODERATION (see supabase_admin_moderation_migration.sql for existing databases)
 ALTER TABLE public.users

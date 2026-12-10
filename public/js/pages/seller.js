@@ -1,5 +1,5 @@
 import { request } from '../core/api.js';
-import { generateProductCard } from '../core/catalog.js?v=20261210-2';
+import { generateProductCard } from '../core/catalog.js?v=20261211-1';
 import { avatarContents } from '../components/avatar.js';
 
 export async function initSeller() {

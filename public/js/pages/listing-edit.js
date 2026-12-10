@@ -11,7 +11,7 @@
  */
 
 import { request, listingMutation } from '../core/api.js';
-import { loadCategories } from '../core/catalog.js';
+import { loadCategories } from '../core/catalog.js?v=20261211-1';
 
 /**
  * Initializes the edit-listing form on `listing.php?edit=<id>`.
@@ -45,6 +45,7 @@ export async function initEditListing() {
             $('<option>').val(listing.condition).text(listing.condition).appendTo($condition);
         }
         Object.entries(fields).forEach(([field, selector]) => $(selector).val(listing[field] ?? ''));
+        $('#post-negotiable').prop('checked', listing.negotiable === true);
         $category.prop('disabled', false);
         $('#listing-edit-fields').prop('disabled', false);
         $submit.prop('disabled', false);
@@ -65,6 +66,7 @@ export async function initEditListing() {
         Object.entries(fields).forEach(([field, selector]) => {
             payload[field] = String($(selector).val() ?? '').trim();
         });
+        payload.negotiable = $('#post-negotiable').prop('checked');
         try {
             await listingMutation('update_listing', payload);
             window.location.href = 'my_listings.php';

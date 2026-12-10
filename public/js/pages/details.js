@@ -18,7 +18,7 @@ import {
     formatPrice,
     listingStatus,
     generateProductCard,
-} from '../core/catalog.js?v=20261210-2';
+} from '../core/catalog.js?v=20261211-1';
 import { initReportDialog } from './report.js';
 import { initListingOffer } from './offers.js?v=20261210-2';
 import { avatarContents } from '../components/avatar.js';
@@ -131,6 +131,7 @@ export async function initDetails() {
 
     $('#detail-title').text(product.title);
     $('#detail-price').text(formatPrice(product.price));
+    $('#detail-negotiable').toggleClass('hidden', product.negotiable !== true);
     $('#detail-category').text(product.category);
     $('#detail-specs').text(product.specs);
     $('#detail-description').text(product.description || 'No additional details provided.');

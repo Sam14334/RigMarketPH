@@ -28,6 +28,7 @@ $pageTitle = 'My Listings';
                 <button type="button" data-status="Available" aria-pressed="false">Available</button>
                 <button type="button" data-status="Reserved" aria-pressed="false">Reserved</button>
                 <button type="button" data-status="Sold" aria-pressed="false">Sold</button>
+                <button type="button" data-status="Draft" aria-pressed="false">Drafts</button>
             </div>
 
             <p id="my-listings-status" role="status" class="text-slate-300 mb-3">Loading your listings…</p>

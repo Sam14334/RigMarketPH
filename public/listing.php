@@ -5,10 +5,12 @@ require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/listings.php';
 
 $editing = array_key_exists('edit', $_GET);
-$pageTitle = $editing ? 'Edit Listing' : 'Make a Listing';
+$resumingDraft = !$editing && array_key_exists('draft', $_GET);
+$pageTitle = $editing ? 'Edit Listing' : ($resumingDraft ? 'Edit Draft' : 'Make a Listing');
 $listingToken = listing_management_token();
-if ($editing) {
-    $listingId = listing_integer($_GET['edit']);
+$listingId = null;
+if ($editing || $resumingDraft) {
+    $listingId = listing_integer($editing ? $_GET['edit'] : $_GET['draft']);
     if ($listingId === null) {
         http_response_code(400);
         render_result('Invalid Listing', 'error', 'Choose a listing to edit.', 'My Listings', 'my_listings.php');
@@ -20,7 +22,7 @@ if ($editing) {
 <head>
     <?php page_head($pageTitle); ?>
 </head>
-<body data-page="<?= $editing ? 'edit-listing' : 'listing' ?>"<?php if ($editing): ?> data-listing-id="<?= $listingId ?>" data-listing-csrf="<?= escape($listingToken) ?>"<?php endif; ?> class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
+<body data-page="<?= $editing ? 'edit-listing' : 'listing' ?>" data-listing-csrf="<?= escape($listingToken) ?>"<?php if ($editing): ?> data-listing-id="<?= $listingId ?>"<?php elseif ($resumingDraft): ?> data-draft-id="<?= $listingId ?>"<?php endif; ?> class="bg-slate-900 text-slate-100 font-sans flex flex-col min-h-screen">
 
     <!-- navbar -->
     <?php site_navigation($activePage ?? ''); ?>
@@ -29,7 +31,7 @@ if ($editing) {
         <div class="max-w-2xl mx-auto">
             <!-- listing form -->
             <div class="bg-slate-800 rounded-lg shadow-sm border border-slate-700 p-6 md:p-8">
-                <h2 class="text-2xl font-bold text-white mb-2 border-b pb-4"><i class="fas fa-tag text-brand mr-2"></i><?= $editing ? 'Edit Listing' : 'Post a Listing' ?></h2>
+                <h2 class="text-2xl font-bold text-white mb-2 border-b pb-4"><i class="fas fa-tag text-brand mr-2"></i><?= $editing || $resumingDraft ? escape($pageTitle) : 'Post a Listing' ?></h2>
                 <?php if ($editing): ?>
                     <div class="flex flex-wrap gap-4 text-sm mb-5">
                         <a href="my_listings.php" class="text-brand hover:underline">My Listings</a>
@@ -39,6 +41,7 @@ if ($editing) {
                     <p id="listing-edit-error" role="alert" class="hidden text-red-300 mb-3"></p>
                 <?php else: ?>
                     <p class="text-sm text-slate-400 mb-6">Fill out the details below to list your item on the marketplace.</p>
+                    <p id="listing-draft-status" role="status" class="text-sm text-slate-300"><?= $resumingDraft ? 'Loading draft…' : '' ?></p>
                 <?php endif; ?>
 
                 <form id="listing-form" class="space-y-5">
@@ -88,6 +91,11 @@ if ($editing) {
                         </div>
                     </div>
 
+                    <label class="flex items-center gap-2 text-sm font-bold text-slate-300">
+                        <input type="checkbox" id="post-negotiable" name="negotiable">
+                        Negotiable price
+                    </label>
+
                     <div>
                         <label for="post-specs" class="block text-sm font-bold text-slate-300 mb-1"><?= $editing ? 'Specs' : 'Description / Specs' ?></label>
                         <textarea id="post-specs" name="specs"<?= $editing ? '' : ' required' ?> rows="4" placeholder="Enter specifications (e.g. 16GB RAM, RTX 3060)..." class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand"></textarea>
@@ -127,8 +135,14 @@ if ($editing) {
                     <?php endif; ?>
 
                     <button type="submit" disabled class="w-full bg-brand text-white font-bold py-3 rounded hover:bg-brandDark transition shadow-md">
-                        <?= $editing ? 'Save Changes' : 'Post Listing' ?>
+                        <?= $editing ? 'Save Changes' : ($resumingDraft ? 'Publish' : 'Post Listing') ?>
                     </button>
+                    <?php if (!$editing): ?>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button id="listing-save-draft" type="button" disabled class="border border-slate-600 rounded px-4 py-2 text-sm font-semibold hover:bg-slate-700 disabled:opacity-50">Save draft</button>
+                        <span class="text-xs text-slate-400">Drafts save listing details. Add photos and videos when publishing.</span>
+                    </div>
+                    <?php endif; ?>
                     <?php if ($editing): ?>
                     </fieldset>
                     <?php endif; ?>

@@ -11,7 +11,7 @@
  */
 
 import { request, listingMutation } from '../core/api.js';
-import { LISTING_STATUSES, formatPrice, listingStatus } from '../core/catalog.js';
+import { LISTING_STATUSES, formatPrice, listingStatus } from '../core/catalog.js?v=20261211-1';
 
 /**
  * Initializes the seller listings management view on `my_listings.php`.
@@ -23,7 +23,7 @@ export async function initMyListings() {
     const $previous = $('#my-listings-previous');
     const $next = $('#my-listings-next');
     const $filters = $('#my-listings-filters');
-    let filter = '';
+    let filter = window.location.hash === '#drafts' ? 'Draft' : '';
     let page = 1;
     let requestedPage = 1;
     let hasMore = false;
@@ -33,24 +33,25 @@ export async function initMyListings() {
         $error.text(message).toggleClass('hidden', !message);
     }
 
-    function deleteButton(listing, $row, pending) {
+    function deleteButton(listing, $row, pending, draft = false) {
         return $('<button type="button" data-listing-delete class="text-red-300 hover:underline disabled:opacity-50">')
             .text(pending ? 'Retry delete' : 'Delete')
             .on('click', async function () {
-                if (!pending && !window.confirm('Delete this listing and its media? Private conversations and messages will be kept.')) return;
+                const prompt = draft ? 'Delete this draft?' : 'Delete this listing and its media? Private conversations and messages will be kept.';
+                if (!pending && !window.confirm(prompt)) return;
 
                 $row.find('select, button').prop('disabled', true);
                 showError();
                 $status.text('Deleting listing…');
                 try {
-                    const { data } = await listingMutation('delete_listing', { id: listing.id });
+                    const { data } = await listingMutation(draft ? 'delete_listing_draft' : 'delete_listing', { id: listing.id });
                     await loadPage(requestedPage);
                     if ($error.text()) return;
                     if (data.cleanup_pending) {
                         $status.text(filter ? 'Listing hidden. Open All to retry deletion.'
                             : 'Listing hidden. Retry delete to finish removing its media.');
                     } else {
-                        $status.text('Listing deleted.');
+                        $status.text(draft ? 'Draft deleted.' : 'Listing deleted.');
                     }
                 } catch (error) {
                     await loadPage(requestedPage);
@@ -58,6 +59,19 @@ export async function initMyListings() {
                     showError(error.message);
                 }
             });
+    }
+
+    function renderDraft(draft) {
+        const $row = $('<li class="seller-listing-card">').append(
+            $('<div class="seller-listing-meta">').append(
+                $('<span class="seller-listing-status">').text('Draft'),
+                $('<h2 class="font-semibold text-white">').text(draft.title || 'Untitled draft')
+            )
+        );
+        return $row.append($('<div class="seller-listing-actions text-sm">').append(
+            $('<a class="text-brand hover:underline">').attr('href', 'listing.php?draft=' + draft.id).text('Edit draft'),
+            deleteButton(draft, $row, false, true)
+        ));
     }
 
     function renderListing(listing) {
@@ -135,16 +149,17 @@ export async function initMyListings() {
         $previous.add($next).prop('disabled', true);
         try {
             const query = { page: targetPage };
-            if (filter) query.status = filter;
-            const result = await request('my_listings', { query, signal: controller.signal });
+            const drafts = filter === 'Draft';
+            if (filter && !drafts) query.status = filter;
+            const result = await request(drafts ? 'listing_drafts' : 'my_listings', { query, signal: controller.signal });
             if (pageRequest !== controller) return;
             if (!result.data.length && targetPage > 1) {
                 return await loadPage(targetPage - 1);
             }
             page = targetPage;
             hasMore = result.has_more;
-            $items.empty().append(result.data.map(renderListing));
-            const emptyMessage = filter ? 'No listings with this status.' : 'You have no listings yet.';
+            $items.empty().append(result.data.map(drafts ? renderDraft : renderListing));
+            const emptyMessage = drafts ? 'You have no drafts.' : (filter ? 'No listings with this status.' : 'You have no listings yet.');
             $status.text(result.data.length ? '' : emptyMessage);
             $('#my-listings-pagination').toggleClass('hidden', page === 1 && !hasMore);
             $('#my-listings-page').text('Page ' + page);
@@ -174,5 +189,8 @@ export async function initMyListings() {
     });
     $previous.on('click', () => loadPage(page - 1));
     $next.on('click', () => loadPage(page + 1));
+    $filters.find('[data-status]').each(function () {
+        this.setAttribute('aria-pressed', String(this.dataset.status === filter));
+    });
     await loadPage(page);
 }
