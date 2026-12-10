@@ -33,7 +33,7 @@ const PAGE_LOADERS = {
     contact: () => import('./pages/contact.js').then(m => m.initContact()),
     chat: () => import('./pages/chat.js?v=20261210-2').then(m => m.initChat()),
     login: () => import('./pages/auth.js?v=20261207-2').then(m => m.initAuth()),
-    admin: () => import('./pages/admin.js?v=20261210-2').then(m => m.initAdmin()),
+    admin: () => import('./pages/admin.js?v=20261210-7').then(m => m.initAdmin()),
 };
 
 function handleAuthQueryNotices() {

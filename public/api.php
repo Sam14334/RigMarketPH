@@ -58,6 +58,8 @@ try {
         'report_token' => report_token_action(),
         'submit_moderation_report' => submit_moderation_report_action(),
         'admin_moderation_data' => admin_moderation_data_action(),
+        'admin_moderation_page' => admin_moderation_page_action(),
+        'admin_contact_inquiries' => admin_contact_inquiries_action(),
         'admin_listing' => admin_listing_action(),
         'apply_moderation_action' => apply_moderation_action(),
         'support_data' => support_data_action(),
