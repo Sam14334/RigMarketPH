@@ -16,7 +16,7 @@
 
 import { request, SESSION_CHANGE_KEY, generateClientId } from '../core/api.js';
 import { initReportDialog } from './report.js';
-import { updateNavigation } from '../components/navigation.js?v=20261210-2';
+import { updateNavigation } from '../components/navigation.js?v=20261210-3';
 import { avatarContents, avatarMarkup } from '../components/avatar.js';
 
 function parseTimestamp(value) {

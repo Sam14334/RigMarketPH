@@ -26,9 +26,8 @@ import {
 function renderFilters(selector, className, values) {
     const $container = $(selector);
     values.forEach(value => {
-        $('<label class="flex items-center cursor-pointer text-slate-300 hover:text-white transition-colors">')
-            .append($('<input type="checkbox" class="mr-2 rounded text-brand">').addClass(className).val(value))
-            .append(document.createTextNode(' ' + value))
+        $('<label class="market-filter-option">')
+            .append($('<input type="checkbox">').addClass(className).val(value), $('<span>').text(value))
             .appendTo($container);
     });
 }
@@ -37,7 +36,25 @@ function renderFilters(selector, className, values) {
  * Initializes the marketplace catalog page on `products.php`.
  */
 export async function initMarket() {
-    $('#filter-toggle-btn').on('click', () => $('#sidebar-filters').slideToggle('fast'));
+    const sidebar = document.getElementById('sidebar-filters');
+    $('#filter-toggle-btn').on('click', function () {
+        const collapsed = sidebar.classList.toggle('hidden');
+        this.setAttribute('aria-expanded', String(!collapsed));
+    });
+
+    const minPriceInput = document.getElementById('min-price');
+    const maxPriceInput = document.getElementById('max-price');
+    const priceError = document.getElementById('market-price-error');
+    const $priceInputs = $([minPriceInput, maxPriceInput]);
+
+    function clampPrice(input) {
+        if (input.validity.rangeUnderflow) input.value = input.min;
+        if (input.validity.rangeOverflow) input.value = input.max;
+    }
+
+    $priceInputs.on('input', function () {
+        clampPrice(this);
+    });
 
     const $grid = $('#products-grid');
     const [products, categories] = await Promise.all([
@@ -64,11 +81,23 @@ export async function initMarket() {
     }
 
     function renderFilteredProducts() {
+        clampPrice(minPriceInput);
+        clampPrice(maxPriceInput);
+        const minPrice = minPriceInput.value === '' ? 0 : minPriceInput.valueAsNumber;
+        const maxPrice = maxPriceInput.value === '' ? Infinity : maxPriceInput.valueAsNumber;
+        const invalidInput = input => input.validity.badInput || input.validity.stepMismatch;
+        const reversedRange = minPrice > maxPrice;
+        minPriceInput.setAttribute('aria-invalid', String(invalidInput(minPriceInput) || reversedRange));
+        maxPriceInput.setAttribute('aria-invalid', String(invalidInput(maxPriceInput) || reversedRange));
+        const priceMessage = invalidInput(minPriceInput) || invalidInput(maxPriceInput)
+            ? 'Enter a price with up to two decimal places.'
+            : reversedRange ? 'Maximum price must be at least the minimum.' : '';
+        if (priceError.textContent !== priceMessage) priceError.textContent = priceMessage;
+        if (priceMessage) return;
+
         const selectedCategories = $('.filter-category:checked').map(function () { return $(this).val(); }).get();
         const selectedConditions = $('.filter-condition:checked').map(function () { return $(this).val(); }).get();
         const selectedBrands = $('.filter-brand:checked').map(function () { return $(this).val(); }).get();
-        const minPrice = parseInt($('#min-price').val(), 10) || 0;
-        const maxPrice = Number($('#max-price').val() || Infinity);
 
         const searchQuery = ($('#market-search-input').val() || '').trim().toLowerCase();
         const searchLocation = ($('#market-location-input').val() || '').trim();

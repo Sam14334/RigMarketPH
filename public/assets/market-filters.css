@@ -1,0 +1,147 @@
+.market-filters {
+    align-self: flex-start;
+    min-width: 0;
+    padding: 1.25rem;
+    border: 1px solid #334155;
+    border-radius: 0.875rem;
+    background: #1e293b;
+}
+
+.market-filters-title {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-bottom: 0.875rem;
+    color: #f8fafc;
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+
+.market-filters-title i,
+.market-filter-toggle i {
+    color: #f87171;
+}
+
+.market-filter-group {
+    padding: 0.875rem 0;
+    border-top: 1px solid #334155;
+}
+
+.market-filter-group:last-child {
+    padding-bottom: 0;
+}
+
+.market-filter-group h3 {
+    margin-bottom: 0.5rem;
+    color: #e2e8f0;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.market-filter-options {
+    display: grid;
+    gap: 0.125rem;
+}
+
+.market-filter-option {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.375rem;
+    color: #cbd5e1;
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.market-filter-option:hover,
+.market-filter-option:focus-within {
+    background: #334155;
+    color: #f8fafc;
+}
+
+.market-filter-option input {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    accent-color: #d2232a;
+}
+
+.market-filter-option:has(input:checked) {
+    background: rgba(210, 35, 42, 0.14);
+    color: #f8fafc;
+}
+
+.market-price-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+    gap: 0.625rem;
+}
+
+.market-price-fields label {
+    min-width: 0;
+    color: #cbd5e1;
+    font-size: 0.75rem;
+}
+
+.market-price-input {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-top: 0.25rem;
+    padding: 0.5rem;
+    border: 1px solid #475569;
+    border-radius: 0.5rem;
+    background: #0f172a;
+    color: #94a3b8;
+}
+
+.market-price-input input {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #f8fafc;
+    font: inherit;
+    outline: none;
+    appearance: textfield;
+}
+
+.market-price-input input::-webkit-inner-spin-button,
+.market-price-input input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+}
+
+.market-price-input input::placeholder {
+    color: #94a3b8;
+}
+
+.market-price-input:focus-within,
+.market-price-input:has(input[aria-invalid="true"]) {
+    border-color: #f87171;
+    box-shadow: 0 0 0 1px #f87171;
+}
+
+.market-price-error {
+    color: #fca5a5;
+    font-size: 0.75rem;
+}
+
+.market-price-error:not(:empty) {
+    margin: 0.5rem 0 0;
+}
+
+.market-filter-toggle {
+    padding: 0.625rem 1rem;
+    border: 1px solid #334155;
+    border-radius: 0.625rem;
+    background: #1e293b;
+    color: #f8fafc;
+    font-weight: 600;
+}
+
+.market-filter-toggle:hover {
+    background: #334155;
+}

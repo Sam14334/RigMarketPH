@@ -65,86 +65,51 @@ function initNavPill() {
     const $pill = $('#rm-nav-pill');
     if (!$linksWrap.length || !$pill.length) return;
 
-    const storageKey = 'rigmarket.nav-pill-from';
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const $active = $linksWrap.find('.rm-nav-link-active');
+    const $links = $linksWrap.find('.rm-nav-link');
+    const currentPageLink = $links.filter('[aria-current="page"]')[0];
+    let highlightedLink = currentPageLink;
 
-    function movePill(left, width, animate) {
+    function highlight(link, animate = false) {
+        highlightedLink = link;
+        $links.removeClass('rm-nav-link-active');
+        $linksWrap.toggleClass('rm-nav-has-pill', Boolean(link));
         $pill.css('transition', animate ? '' : 'none');
+        if (!link) {
+            $pill.css('opacity', '');
+            return;
+        }
+        $(link).addClass('rm-nav-link-active');
         $pill.css({
-            transform: `translateX(${left}px)`,
-            width: `${width}px`,
+            transform: `translateX(${link.offsetLeft}px)`,
+            width: `${link.offsetWidth}px`,
             opacity: '1'
         });
-        if (!animate && $pill[0]) {
-            void $pill[0].offsetWidth;
-            $pill.css('transition', '');
-        }
     }
 
-    if ($active.length) {
-        $linksWrap.addClass('rm-nav-has-pill');
-        const targetLeft = $active[0].offsetLeft;
-        const targetWidth = $active[0].offsetWidth;
-
-        let prev = null;
-        try {
-            const raw = window.sessionStorage.getItem(storageKey);
-            if (raw) {
-                window.sessionStorage.removeItem(storageKey);
-                const parsed = JSON.parse(raw);
-                if (parsed && typeof parsed.left === 'number' && typeof parsed.width === 'number'
-                    && (Date.now() - (parsed.ts || 0)) < 4000) {
-                    prev = parsed;
-                }
-            }
-        } catch {
-            prev = null;
-        }
-
-        if (prev && !prefersReduced && (Math.abs(prev.left - targetLeft) > 1 || Math.abs(prev.width - targetWidth) > 1)) {
-            movePill(prev.left, prev.width, false);
-            requestAnimationFrame(() => {
-                movePill(targetLeft, targetWidth, true);
-            });
-        } else {
-            movePill(targetLeft, targetWidth, false);
-        }
-
-        $(window).on('resize', () => {
-            if ($active[0]) {
-                movePill($active[0].offsetLeft, $active[0].offsetWidth, false);
-            }
-        });
-    }
-
+    highlight(currentPageLink);
+    $(window).on('resize', () => highlight(highlightedLink));
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) highlight(currentPageLink);
+    });
     $linksWrap.on('click', '.rm-nav-link', function (e) {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-        const $currentActive = $linksWrap.find('.rm-nav-link-active');
-        if (!$currentActive.length || this === $currentActive[0]) return;
-        try {
-            window.sessionStorage.setItem(storageKey, JSON.stringify({
-                left: $currentActive[0].offsetLeft,
-                width: $currentActive[0].offsetWidth,
-                ts: Date.now()
-            }));
-        } catch {
-            // Ignore storage failures in restricted contexts.
-        }
+        if (e.isDefaultPrevented() || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0
+            || this === highlightedLink) return;
+        highlight(this, true);
     });
 }
 
 function initPageTransitions() {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let navigating = false;
     window.addEventListener('pageshow', () => {
+        navigating = false;
         document.body.classList.remove('rm-page-leaving');
     });
     if (prefersReduced) return;
 
-    let navigating = false;
-
     $(document).on('click', 'a[href]', function (e) {
-        if (navigating || e.isDefaultPrevented()) return;
+        // Header tabs already animate on click, so let navigation start immediately.
+        if (this.classList.contains('rm-nav-link') || navigating || e.isDefaultPrevented()) return;
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
 
         const targetAttr = (this.getAttribute('target') || '').toLowerCase();
