@@ -206,6 +206,7 @@ export function initLocationPickers() {
             syncClearBtn();
             openMenu($input.val());
         });
+        $input.on('change', syncClearBtn);
 
         $input.on('keydown', function (e) {
             if (e.key === 'ArrowDown') {

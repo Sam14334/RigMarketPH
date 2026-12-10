@@ -15,7 +15,7 @@
 
 import { getSession, SESSION_CHANGE_KEY, generateClientId } from './core/api.js';
 import { initNavigation, updateNavigation, syncGuestNavigation } from './components/navigation.js?v=20261210-3';
-import { initLocationPickers } from './components/location-picker.js';
+import { initLocationPickers } from './components/location-picker.js?v=20261211-1';
 import { initAvatarFallbacks } from './components/avatar.js';
 
 /**
@@ -23,7 +23,7 @@ import { initAvatarFallbacks } from './components/avatar.js';
  */
 const PAGE_LOADERS = {
     index: () => import('./pages/home.js?v=20261211-1').then(m => m.initHome()),
-    products: () => import('./pages/market.js?v=20261211-1').then(m => m.initMarket()),
+    products: () => import('./pages/market.js?v=20261211-2').then(m => m.initMarket()),
     details: () => import('./pages/details.js?v=20261211-1').then(m => m.initDetails()),
     seller: () => import('./pages/seller.js?v=20261211-1').then(m => m.initSeller()),
     listing: () => import('./pages/listing-create.js?v=20261211-1').then(m => m.initListing()),

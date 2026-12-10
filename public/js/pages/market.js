@@ -19,9 +19,11 @@ import {
     loadProducts,
     loadCategories,
     categoryNames,
+    formatPrice,
     matchesSearch,
     generateProductCard,
 } from '../core/catalog.js?v=20261211-1';
+import { getSession, request } from '../core/api.js';
 
 function renderFilters(selector, className, values) {
     const $container = $(selector);
@@ -69,6 +71,11 @@ export async function initMarket() {
     renderFilters('#category-filters', 'filter-category', categoryNames(categories, products));
     const brands = [...new Set(products.map(product => product.brand).filter(Boolean))].sort();
     renderFilters('#brand-filters', 'filter-brand', brands);
+    const filterGroups = [
+        ['categories', 'filter-category', '#category-filters'],
+        ['conditions', 'filter-condition', '#condition-filters'],
+        ['brands', 'filter-brand', '#brand-filters'],
+    ];
 
     let currentPage = 1;
     let filteredData = [];
@@ -80,44 +87,58 @@ export async function initMarket() {
         $('#market-search-input').val(urlParamsMarket.get('search'));
     }
 
-    function renderFilteredProducts() {
+    function readFilters() {
         clampPrice(minPriceInput);
         clampPrice(maxPriceInput);
-        const minPrice = minPriceInput.value === '' ? 0 : minPriceInput.valueAsNumber;
-        const maxPrice = maxPriceInput.value === '' ? Infinity : maxPriceInput.valueAsNumber;
+        const minPrice = minPriceInput.value === '' ? null : minPriceInput.valueAsNumber;
+        const maxPrice = maxPriceInput.value === '' ? null : maxPriceInput.valueAsNumber;
         const invalidInput = input => input.validity.badInput || input.validity.stepMismatch;
-        const reversedRange = minPrice > maxPrice;
+        const reversedRange = (minPrice ?? 0) > (maxPrice ?? Infinity);
         minPriceInput.setAttribute('aria-invalid', String(invalidInput(minPriceInput) || reversedRange));
         maxPriceInput.setAttribute('aria-invalid', String(invalidInput(maxPriceInput) || reversedRange));
         const priceMessage = invalidInput(minPriceInput) || invalidInput(maxPriceInput)
             ? 'Enter a price with up to two decimal places.'
             : reversedRange ? 'Maximum price must be at least the minimum.' : '';
         if (priceError.textContent !== priceMessage) priceError.textContent = priceMessage;
-        if (priceMessage) return;
+        if (priceMessage) return null;
 
-        const selectedCategories = $('.filter-category:checked').map(function () { return $(this).val(); }).get();
-        const selectedConditions = $('.filter-condition:checked').map(function () { return $(this).val(); }).get();
-        const selectedBrands = $('.filter-brand:checked').map(function () { return $(this).val(); }).get();
+        const filters = {
+            keyword: $('#market-search-input').val().trim(),
+            location: $('#market-location-input').val().trim(),
+            sort: $('#sort-select').val(),
+            minPrice,
+            maxPrice,
+        };
+        for (const [field, className] of filterGroups) {
+            filters[field] = $('.' + className + ':checked').map((_, input) => input.value).get();
+        }
+        return filters;
+    }
 
-        const searchQuery = ($('#market-search-input').val() || '').trim().toLowerCase();
-        const searchLocation = ($('#market-location-input').val() || '').trim();
+    function renderFilteredProducts() {
+        const filters = readFilters();
+        if (!filters) return;
+        const searchQuery = filters.keyword.toLowerCase();
+        const searchLocation = filters.location;
+        const minPrice = filters.minPrice ?? 0;
+        const maxPrice = filters.maxPrice ?? Infinity;
 
         filteredData = products.filter(p => {
-            const catMatch = selectedCategories.length === 0 || selectedCategories.includes(p.category);
-            const condMatch = selectedConditions.length === 0 || selectedConditions.includes(p.condition);
-            const brandMatch = selectedBrands.length === 0 || selectedBrands.includes(p.brand);
+            const catMatch = filters.categories.length === 0 || filters.categories.includes(p.category);
+            const condMatch = filters.conditions.length === 0 || filters.conditions.includes(p.condition);
+            const brandMatch = filters.brands.length === 0 || filters.brands.includes(p.brand);
             const priceMatch = p.price >= minPrice && p.price <= maxPrice;
 
             return catMatch && condMatch && brandMatch && priceMatch && matchesSearch(p, searchQuery, searchLocation);
         });
 
-        const sortType = $('#sort-select').val();
+        const sortType = filters.sort;
         if (sortType === 'price-asc') {
             filteredData.sort((a, b) => a.price - b.price);
         } else if (sortType === 'price-desc') {
             filteredData.sort((a, b) => b.price - a.price);
         } else {
-            filteredData.sort((a, b) => b.id - a.id);
+            filteredData.sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || b.id - a.id);
         }
 
         const totalPages = Math.ceil(filteredData.length / CATALOG_PAGE_SIZE) || 1;
@@ -262,12 +283,16 @@ export async function initMarket() {
         function selectSortOption(opt) {
             if (!opt) return;
             const changed = $sortSelect.val() !== opt.value;
-            $sortLabel.text(opt.label);
             closeSortMenu();
             if (changed) {
                 $sortSelect.val(opt.value).trigger('change');
             }
         }
+
+        $sortSelect.on('change', function () {
+            $sortLabel.text($sortSelect.find(':selected').text());
+            closeSortMenu();
+        });
 
         $sortBtn.on('click', function (e) {
             e.stopPropagation();
@@ -325,7 +350,7 @@ export async function initMarket() {
         });
     }
 
-    $('.filter-category, .filter-condition, .filter-brand, #sort-select').on('change', function () {
+    $(document).on('change', '.filter-category, .filter-condition, .filter-brand, #sort-select', function () {
         currentPage = 1;
         animateMarketGridUpdate();
     });
@@ -347,5 +372,99 @@ export async function initMarket() {
         e.preventDefault();
         currentPage = 1;
         animateMarketGridUpdate();
+    });
+
+    if (!await getSession()) return;
+
+    const $savedList = $('#market-saved-search-list');
+    const $savedStatus = $('#market-saved-search-status');
+    const $save = $('#save-market-search');
+    $('#market-saved-searches').removeClass('hidden');
+    $savedStatus.text('Loading saved searches…');
+    let savedSearches;
+    try {
+        savedSearches = await request('saved_searches');
+        $savedStatus.text('');
+    } catch (error) {
+        $savedStatus.text(error.message);
+        return;
+    }
+
+    function savedSearchMutation(action, body) {
+        return request(action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': savedSearches.token },
+            body: JSON.stringify(body),
+        });
+    }
+
+    function applySavedFilters(filters) {
+        $('#market-search-input').val(filters.keyword);
+        const $location = $('#market-location-input').val(filters.location);
+        minPriceInput.value = filters.minPrice ?? '';
+        maxPriceInput.value = filters.maxPrice ?? '';
+        for (const [field, className, container] of filterGroups) {
+            const existing = $('.' + className).map((_, input) => input.value).get();
+            renderFilters(container, className, filters[field].filter(value => !existing.includes(value)));
+            $('.' + className).each(function () {
+                this.checked = filters[field].includes(this.value);
+            });
+        }
+        $sortSelect.val(filters.sort).trigger('change');
+        $location.trigger('change');
+        $savedStatus.text('Saved search applied.');
+    }
+
+    function renderSavedSearches() {
+        $savedList.empty();
+        if (!savedSearches.data.length) {
+            $savedList.append($('<li>').text('No saved searches yet.'));
+        }
+        for (const saved of savedSearches.data) {
+            const { keyword, location, categories, conditions, brands, minPrice, maxPrice, sort } = saved.filters;
+            const label = [
+                keyword, location, ...categories, ...conditions, ...brands,
+                minPrice !== null ? 'Min ' + formatPrice(minPrice) : '',
+                maxPrice !== null ? 'Max ' + formatPrice(maxPrice) : '',
+                sort === 'price-asc' ? 'Low to high' : sort === 'price-desc' ? 'High to low' : '',
+            ].filter(Boolean).join(' · ') || 'All listings';
+            const $apply = $('<button type="button" class="text-left text-brand hover:underline">')
+                .text(label).on('click', () => applySavedFilters(saved.filters));
+            const $remove = $('<button type="button" class="text-slate-300 hover:underline">').text('Remove')
+                .attr('aria-label', 'Remove saved search: ' + label)
+                .on('click', async function () {
+                    $remove.prop('disabled', true);
+                    try {
+                        await savedSearchMutation('delete_saved_search', { id: saved.id });
+                        savedSearches.data = savedSearches.data.filter(item => item.id !== saved.id);
+                        renderSavedSearches();
+                        $savedStatus.text('Saved search removed.');
+                    } catch (error) {
+                        $savedStatus.text(error.message);
+                        $remove.prop('disabled', false);
+                    }
+                });
+            $savedList.append($('<li class="flex items-start justify-between gap-3">').append($apply, $remove));
+        }
+    }
+
+    renderSavedSearches();
+    $save.prop('disabled', false).on('click', async function () {
+        const filters = readFilters();
+        if (!filters) {
+            $savedStatus.text('Correct the price range before saving.');
+            return;
+        }
+        $save.prop('disabled', true);
+        try {
+            const { data } = await savedSearchMutation('save_search', filters);
+            savedSearches.data.unshift(data);
+            renderSavedSearches();
+            $savedStatus.text('Search saved.');
+        } catch (error) {
+            $savedStatus.text(error.message);
+        } finally {
+            $save.prop('disabled', false);
+        }
     });
 }

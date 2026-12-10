@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 const CONDITIONS = ['Brand New', 'Like New', 'Slightly Used', 'Defective / Parts Only'];
+const MARKET_PRICE_LIMIT = 999999999;
 
 const PH_CITIES = [
     'Alaminos, Pangasinan',
