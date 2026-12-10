@@ -1,6 +1,6 @@
 /** Admin moderation screens for users, listings, and reports. */
 
-import { escapeHtml, request } from '../core/api.js';
+import { escapeHtml, request, SESSION_CHANGE_KEY } from '../core/api.js';
 import { formatPrice } from '../core/catalog.js?v=20261210-2';
 import { avatarMarkup } from '../components/avatar.js';
 
@@ -14,32 +14,24 @@ const decisions = {
     restore_user: 'Restore account',
 };
 
+const moderationPageSize = 20;
+
 function formatDate(value) {
     return value ? new Date(value).toLocaleString() : '';
 }
 
-function prepareModerationData(data) {
+function prepareReport(report) {
     return {
-        users: data.users.map(user => ({
-            ...user,
-            joined: formatDate(user.joined),
-            role: user.role === 'admin' ? 'Admin' : 'User',
-        })),
-        listings: data.listings.map(listing => ({
-            ...listing,
-            status: listing.hidden ? 'Hidden' : listing.status,
-            seller: listing.seller || 'Unknown seller',
-        })),
-        reports: data.reports.map(report => ({
-            ...report,
-            id: String(report.id),
-            status: !report.decision ? 'Open' : report.decision === 'dismiss' ? 'Dismissed' : 'Resolved',
-            date: formatDate(report.date),
-            category: report.targetLabel,
-            targetListingId: report.kind === 'listing_report' ? report.targetId : null,
-            targetUserId: report.kind === 'user_report' ? report.targetId : null,
-        })),
+        ...report,
+        id: String(report.id),
+        status: !report.decision ? 'Open' : report.decision === 'dismiss' ? 'Dismissed' : 'Resolved',
+        date: formatDate(report.date),
+        category: report.targetLabel,
     };
+}
+
+function prepareUser(user) {
+    return { ...user, joined: formatDate(user.joined), role: user.role === 'admin' ? 'Admin' : 'User' };
 }
 
 function statusBadgeHtml(status) {
@@ -68,22 +60,37 @@ function reportKindLabel(kind) {
  * Initializes the Admin Dashboard UI on `public/admin.php`.
  */
 export function initAdmin() {
-    let state = { users: [], listings: [], reports: [] };
     let actionPending = false;
-    let dataCurrent = false;
-    let reportStatusFilter = 'All';
-    let reportSearch = '';
-    let userStatusFilter = 'All';
-    let userSearch = '';
-    let listingStatusFilter = 'All';
-    let listingSearch = '';
+    let moderationRequest = null;
+    let searchTimer;
+    let summaryCurrent = false;
+    let activityRequest = null;
     let pendingConfirmAction = null;
 
     const $tabBar = $('.adm-tab-bar');
     const $tabPill = $('#adm-tab-pill');
     const $toast = $('#adm-toast');
-    const tabOrder = ['reports', 'users', 'listings'];
+    const tabOrder = ['reports', 'users', 'listings', 'inquiries'];
     let activeTab = 'reports';
+    const moderationTabs = {
+        reports: { render: renderReports, records: '#adm-reports-list', page: 1, status: 'All', search: '', data: null },
+        users: { render: renderUsers, records: '#adm-admins-tbody, #adm-users-tbody', page: 1, status: 'All', search: '', data: null },
+        listings: { render: renderListings, records: '#adm-listings-tbody', page: 1, status: 'All', search: '', data: null },
+    };
+    const $moderationStatus = $('#adm-load-status');
+    const $pagination = $('#adm-pagination');
+    const $pageStatus = $('#adm-page-status');
+    const $previousPage = $('#adm-page-prev');
+    const $nextPage = $('#adm-page-next');
+    const $inquiries = $('#adm-inquiries-list');
+    const $inquiriesStatus = $('#adm-inquiries-status');
+    const $olderInquiries = $('#adm-inquiries-older');
+    const $refreshInquiries = $('#adm-inquiries-refresh');
+    const contactInquiries = new Map();
+    let inquiryRequest = null;
+    let inquiriesLoaded = false;
+    let nextInquiryId = null;
+    let inquiryTrigger = null;
 
     function animateRegion($el, direction = 0) {
         if (!$el || !$el.length) return;
@@ -145,6 +152,15 @@ export function initAdmin() {
 
     function closeModal(id) {
         $('#' + id).removeClass('adm-modal-open');
+        if (id === 'adm-inquiry-modal') {
+            $('#adm-inquiry-modal [data-inquiry-value]').empty();
+            if (inquiryTrigger?.isConnected) inquiryTrigger.focus({ preventScroll: true });
+            inquiryTrigger = null;
+        }
+        if (id === 'adm-user-modal') {
+            activityRequest?.abort();
+            activityRequest = null;
+        }
         if (id === 'adm-confirm-modal') {
             pendingConfirmAction = null;
             $('#adm-confirm-reason').val('');
@@ -167,6 +183,7 @@ export function initAdmin() {
 
     function setActiveTab(tabName) {
         if (tabName === activeTab) return;
+        if (activeTab === 'inquiries') closeModal('adm-inquiry-modal');
         const direction = tabOrder.indexOf(tabName) >= tabOrder.indexOf(activeTab) ? 1 : -1;
         activeTab = tabName;
 
@@ -176,30 +193,168 @@ export function initAdmin() {
 
         $('.adm-panel').addClass('hidden').removeClass('adm-panel-enter-right adm-panel-enter-left adm-content-fade');
         const $panel = $(`#adm-panel-${tabName}`).removeClass('hidden');
+        cancelModerationLoad();
+        if (tabName === 'inquiries') {
+            $pagination.addClass('hidden');
+            $moderationStatus.empty();
+        } else {
+            void loadModerationPage();
+        }
         animateRegion($panel, direction);
         requestAnimationFrame(() => positionVisibleFilterSliders(false));
         if ($targetBtn.length) $targetBtn[0].scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+        if (tabName === 'inquiries' && !inquiriesLoaded) void loadContactInquiries();
     }
 
-    async function refreshModerationData() {
-        dataCurrent = false;
-        const $status = $('#adm-load-status').text('Loading moderation records…');
+    function clearContactInquiries() {
+        inquiryRequest?.abort();
+        inquiryRequest = null;
+        inquiriesLoaded = false;
+        nextInquiryId = null;
+        contactInquiries.clear();
+        $inquiries.empty().attr('aria-busy', 'false');
+        closeModal('adm-inquiry-modal');
+        $inquiriesStatus.empty();
+        $olderInquiries.addClass('hidden').prop('disabled', false);
+        $refreshInquiries.prop('disabled', false);
+    }
+
+    function renderInquiry(inquiry) {
+        contactInquiries.set(String(inquiry.id), inquiry);
+        return $('<tr class="cursor-pointer">').attr('data-inquiry-id', inquiry.id).append(
+            $('<td class="adm-tabular font-semibold">').text(`#${inquiry.id}`),
+            $('<td class="break-words">').text(inquiry.name),
+            $('<td class="break-words">').append(
+                $('<div class="font-semibold text-white">').text(inquiry.issue),
+                $('<div class="text-xs text-slate-400">').text(inquiry.category)
+            ),
+            $('<td>').text(formatDate(inquiry.created_at)),
+            $('<td class="text-right">').append(
+                $('<button type="button" class="adm-btn adm-btn-neutral adm-view-inquiry">')
+                    .attr('aria-label', `View message for ticket #${inquiry.id}`).text('View message')
+            )
+        );
+    }
+
+    $inquiries.on('click', 'tr[data-inquiry-id]', function () {
+        const inquiry = contactInquiries.get(this.dataset.inquiryId);
+        if (!inquiry) return;
+
+        inquiryTrigger = this.querySelector('.adm-view-inquiry');
+        $('#adm-inquiry-ticket').text(`#${inquiry.id}`);
+        $('#adm-inquiry-sender').text(inquiry.name);
+        $('#adm-inquiry-email').text(inquiry.email);
+        $('#adm-inquiry-topic').text(`${inquiry.category} · ${inquiry.issue}`);
+        $('#adm-inquiry-date').text(formatDate(inquiry.created_at));
+        $('#adm-inquiry-message').text(inquiry.message);
+        openModal('adm-inquiry-modal');
+        $('#adm-close-inquiry')[0]?.focus();
+    });
+
+    async function loadContactInquiries(older = false) {
+        if (inquiryRequest || (older && nextInquiryId === null)) return;
+        if (!older) clearContactInquiries();
+
+        const controller = new AbortController();
+        inquiryRequest = controller;
+        $inquiries.attr('aria-busy', 'true');
+        $inquiriesStatus.text('Loading contact inquiries…');
+        $olderInquiries.add($refreshInquiries).prop('disabled', true);
         try {
-            const { data } = await request('admin_moderation_data');
-            state = prepareModerationData(data);
-            dataCurrent = true;
-            renderAll();
-            $status.text('');
-            return true;
+            const query = older ? { before_id: nextInquiryId } : {};
+            const result = await request('admin_contact_inquiries', { query, signal: controller.signal });
+            if (controller.signal.aborted) return;
+            $inquiries.append(result.data.map(renderInquiry));
+            inquiriesLoaded = true;
+            nextInquiryId = result.next_before_id;
+            $olderInquiries.toggleClass('hidden', nextInquiryId === null);
+            $inquiriesStatus.text($inquiries.children().length ? '' : 'No contact inquiries yet.');
         } catch (error) {
-            $('#adm-summary dd').text('—');
-            $status.text(error.message + ' Reload the page to try again.');
-            return false;
+            if (controller.signal.aborted) return;
+            if (error.status === 401 || error.status === 403) clearContactInquiries();
+            $inquiriesStatus.text(error.message);
+        } finally {
+            if (inquiryRequest === controller) {
+                inquiryRequest = null;
+                $inquiries.attr('aria-busy', 'false');
+                $olderInquiries.add($refreshInquiries).prop('disabled', false);
+            }
         }
     }
 
+    function cancelModerationLoad() {
+        clearTimeout(searchTimer);
+        moderationRequest?.abort();
+        moderationRequest = null;
+    }
+
+    function renderModerationPage(tab) {
+        const pageCount = Math.max(1, Math.ceil(tab.data.total / moderationPageSize));
+        $pagination.toggleClass('hidden', pageCount <= 1);
+        $pageStatus.text(`Page ${tab.page} of ${pageCount}`);
+        $previousPage.prop('disabled', tab.page <= 1);
+        $nextPage.prop('disabled', tab.page >= pageCount);
+        tab.render(tab.data.items, tab.data);
+    }
+
+    async function loadModerationPage() {
+        const tab = moderationTabs[activeTab];
+        if (!tab) return true;
+        if (tab.data) {
+            $moderationStatus.empty();
+            renderModerationPage(tab);
+            return true;
+        }
+        cancelModerationLoad();
+        const controller = new AbortController();
+        moderationRequest = controller;
+        $(tab.records).empty();
+        $pagination.addClass('hidden');
+        $moderationStatus.text('Loading moderation records…');
+        const query = { tab: activeTab, page: tab.page, status: tab.status, search: tab.search };
+        if (!summaryCurrent) query.summary = 1;
+        try {
+            const { data } = await request('admin_moderation_page', { query, signal: controller.signal });
+            if (controller.signal.aborted) return false;
+            if (data.summary) {
+                renderSummary(data.summary);
+                summaryCurrent = true;
+            }
+            const lastPage = Math.max(1, Math.ceil(data.total / moderationPageSize));
+            if (tab.page > lastPage) {
+                tab.page = lastPage;
+                return loadModerationPage();
+            }
+            tab.data = data;
+            $moderationStatus.empty();
+            renderModerationPage(tab);
+            return true;
+        } catch (error) {
+            if (!controller.signal.aborted) {
+                $moderationStatus.text(error.message + ' Reopen the tab or reload to try again.');
+            }
+            return false;
+        } finally {
+            if (moderationRequest === controller) moderationRequest = null;
+        }
+    }
+
+    function invalidateModerationPages() {
+        summaryCurrent = false;
+        for (const tab of Object.values(moderationTabs)) {
+            tab.data = null;
+            $(tab.records).empty();
+        }
+    }
+
+    function refreshModerationData() {
+        cancelModerationLoad();
+        invalidateModerationPages();
+        return loadModerationPage();
+    }
+
     async function saveModeration(decision, target, note = '') {
-        if (actionPending || !dataCurrent) return false;
+        if (actionPending || !moderationTabs[activeTab]?.data) return false;
         actionPending = true;
         const $error = $(target.report_id ? '#adm-report-error' : '#adm-confirm-error').empty();
         const $buttons = $('#adm-confirm-submit, .adm-report-decision-btn').prop('disabled', true);
@@ -225,20 +380,9 @@ export function initAdmin() {
         }
     }
 
-    function renderReports() {
-        const q = reportSearch.trim().toLowerCase();
-        const filtered = state.reports.filter(r => {
-            const matchesStatus = reportStatusFilter === 'All' || r.status === reportStatusFilter;
-            const matchesText = !q
-                || r.id.toLowerCase().includes(q)
-                || r.category.toLowerCase().includes(q)
-                || r.reporter.toLowerCase().includes(q)
-                || r.message.toLowerCase().includes(q);
-            return matchesStatus && matchesText;
-        });
-
+    function renderReports(page) {
         const $list = $('#adm-reports-list');
-        if (!filtered.length) {
+        if (!page.length) {
             $list.html(`
                 <div class="adm-empty-state">
                     <i class="fas fa-check-circle text-3xl text-emerald-400/80 mb-2 block" aria-hidden="true"></i>
@@ -249,10 +393,11 @@ export function initAdmin() {
             return;
         }
 
-        $list.html(filtered.map(r => {
+        $list.html(page.map(report => {
+            const r = prepareReport(report);
             const kindMeta = reportKindLabel(r.kind);
-            const targetListing = r.targetListingId ? state.listings.find(l => l.id === r.targetListingId) : null;
-            const targetUser = r.targetUserId ? state.users.find(u => u.id === r.targetUserId) : null;
+            const targetListing = r.targetListing;
+            const targetUser = r.targetUser;
 
             let targetChipHtml = '';
             if (r.kind === 'listing_report') {
@@ -310,8 +455,8 @@ export function initAdmin() {
         }).join(''));
     }
 
-    function renderUserRow(u) {
-        const userListingsCount = state.listings.filter(l => l.userId === u.id).length;
+    function renderUserRow(user) {
+        const u = prepareUser(user);
         const isAdmin = u.role === 'Admin';
         const roleBadge = isAdmin
             ? '<span class="adm-badge adm-badge-brand">Admin</span>'
@@ -354,7 +499,7 @@ export function initAdmin() {
                 </td>
                 <td>${escapeHtml(u.email)}</td>
                 <td>${roleBadge}</td>
-                <td class="adm-col-num adm-tabular font-semibold text-white">${userListingsCount}</td>
+                <td class="adm-col-num adm-tabular font-semibold text-white">${u.listingCount}</td>
                 <td>${statusBadgeHtml(u.status)}</td>
                 <td class="text-right">
                     <div class="adm-row-actions">${actionBtns}</div>
@@ -363,62 +508,45 @@ export function initAdmin() {
         `;
     }
 
-    function renderUsers() {
-        const q = userSearch.trim().toLowerCase();
-        const filtered = state.users.filter(u => {
-            const matchesStatus = userStatusFilter === 'All' || u.status === userStatusFilter;
-            const matchesText = !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
-            return matchesStatus && matchesText;
-        });
-
-        const admins = filtered.filter(u => u.role === 'Admin');
-        const members = filtered.filter(u => u.role !== 'Admin');
+    function renderUsers(page, { total, adminCount }) {
+        const pageAdmins = page.filter(u => u.role === 'admin');
+        const pageMembers = page.filter(u => u.role !== 'admin');
 
         const $adminsSection = $('#adm-admins-section');
         const $membersSection = $('#adm-members-section');
         const $adminsTbody = $('#adm-admins-tbody');
         const $membersTbody = $('#adm-users-tbody');
 
-        $('#adm-admins-count').text(admins.length.toLocaleString());
-        $('#adm-members-count').text(members.length.toLocaleString());
+        $('#adm-admins-count').text(adminCount.toLocaleString());
+        const memberCount = total - adminCount;
+        $('#adm-members-count').text(memberCount.toLocaleString());
 
-        const showAdmins = admins.length > 0;
+        const showAdmins = pageAdmins.length > 0;
         $adminsSection.toggleClass('hidden', !showAdmins);
-        $adminsTbody.html(showAdmins ? admins.map(renderUserRow).join('') : '');
+        $adminsTbody.html(pageAdmins.map(renderUserRow).join(''));
 
-        const hideMembersForAdminSearch = Boolean(q) && admins.length > 0 && members.length === 0;
-        $membersSection.toggleClass('hidden', hideMembersForAdminSearch);
-        if (!hideMembersForAdminSearch) {
-            if (!members.length) {
-                const emptyText = !filtered.length
+        const hideMembers = showAdmins && !pageMembers.length && (Boolean(moderationTabs.users.search.trim()) || memberCount > 0);
+        $membersSection.toggleClass('hidden', hideMembers);
+        if (!hideMembers) {
+            if (!pageMembers.length) {
+                const emptyText = !total
                     ? 'No accounts match your current search or filter.'
                     : 'No community users match this filter.';
                 $membersTbody.html(`<tr><td colspan="6" class="text-center py-10 text-slate-400">${emptyText}</td></tr>`);
             } else {
-                $membersTbody.html(members.map(renderUserRow).join(''));
+                $membersTbody.html(pageMembers.map(renderUserRow).join(''));
             }
         }
     }
 
-    function renderListings() {
-        const q = listingSearch.trim().toLowerCase();
-        const filtered = state.listings.filter(l => {
-            const matchesStatus = listingStatusFilter === 'All' || l.status === listingStatusFilter;
-            const matchesText = !q
-                || l.title.toLowerCase().includes(q)
-                || l.seller.toLowerCase().includes(q)
-                || l.location.toLowerCase().includes(q)
-                || l.category.toLowerCase().includes(q);
-            return matchesStatus && matchesText;
-        });
-
+    function renderListings(page) {
         const $tbody = $('#adm-listings-tbody');
-        if (!filtered.length) {
+        if (!page.length) {
             $tbody.html('<tr><td colspan="5" class="text-center py-10 text-slate-400">No listings match your current search or filter.</td></tr>');
             return;
         }
 
-        $tbody.html(filtered.map(l => `
+        $tbody.html(page.map(l => `
             <tr>
                 <td>
                     <div class="adm-listing-cell">
@@ -443,22 +571,14 @@ export function initAdmin() {
         `).join(''));
     }
 
-    function renderAll() {
-        const openReports = state.reports.filter(report => report.status === 'Open').length;
-        const activeListings = state.listings.filter(listing =>
-            listing.status === 'Available' || listing.status === 'Reserved'
-        ).length;
-
-        $('#adm-summary-users').text(state.users.length.toLocaleString());
+    function renderSummary({ users, listings, activeListings, openReports }) {
+        $('#adm-summary-users').text(users.toLocaleString());
         $('#adm-summary-active').text(activeListings.toLocaleString());
         $('#adm-summary-reports').text(openReports.toLocaleString());
 
         $('#adm-count-reports').text(openReports);
-        $('#adm-count-users').text(state.users.length);
-        $('#adm-count-listings').text(state.listings.length);
-        renderReports();
-        renderUsers();
-        renderListings();
+        $('#adm-count-users').text(users);
+        $('#adm-count-listings').text(listings);
     }
 
     function openConfirmModal({ heading, message, confirmLabel, confirmClass = 'adm-btn-danger', onConfirm }) {
@@ -472,9 +592,9 @@ export function initAdmin() {
     }
 
     function openUserInspector(userId) {
-        const user = state.users.find(u => u.id === userId);
-        if (!user) return;
-        const userListings = state.listings.filter(l => l.userId === user.id);
+        const item = moderationTabs.users.data?.items.find(u => u.id === userId);
+        if (!item) return;
+        const user = prepareUser(item);
 
         const isAdmin = user.role === 'Admin';
         $('#adm-user-modal-title').text(`Account Details — ${user.name}`);
@@ -493,7 +613,7 @@ export function initAdmin() {
             <div class="grid grid-cols-2 gap-3">
                 <div class="adm-modal-box">
                     <span class="text-xs text-slate-400 block">Posted Listings</span>
-                    <span class="text-xl font-bold text-white adm-tabular">${userListings.length}</span>
+                    <span class="text-xl font-bold text-white adm-tabular">${user.listingCount}</span>
                 </div>
                 <div class="adm-modal-box">
                     <span class="text-xs text-slate-400 block">Recorded Warnings</span>
@@ -505,19 +625,9 @@ export function initAdmin() {
 
             <div>
                 <h4 class="adm-modal-label">Listing Activity</h4>
-                ${userListings.length ? `
-                    <div class="space-y-2">
-                        ${userListings.map(l => `
-                            <div class="adm-modal-list-row">
-                                <span class="font-semibold text-white truncate">${escapeHtml(l.title)}</span>
-                                <div class="flex items-center gap-2 flex-shrink-0">
-                                    <span class="text-slate-300 adm-tabular">${escapeHtml(formatPrice(l.price))}</span>
-                                    ${statusBadgeHtml(l.status)}
-                                </div>
-                            </div>
-                        `).join('')}
-                    </div>
-                ` : '<p class="text-xs text-slate-400">No active or past listings on record.</p>'}
+                <div id="adm-user-listing-activity">
+                    ${user.listingCount ? '' : '<p class="text-xs text-slate-400">No active or past listings on record.</p>'}
+                </div>
             </div>
         `);
 
@@ -535,13 +645,65 @@ export function initAdmin() {
         }
         $('#adm-user-modal-footer').html(footerHtml);
         openModal('adm-user-modal');
+        if (user.listingCount) void loadUserListingActivity(user.id, 1);
+    }
+
+    async function loadUserListingActivity(userId, page) {
+        activityRequest?.abort();
+        const controller = new AbortController();
+        activityRequest = controller;
+        const $activity = $('#adm-user-listing-activity');
+        $activity.text('Loading listing activity…');
+        try {
+            const { data } = await request('admin_moderation_page', {
+                query: { tab: 'listings', page, user_id: userId },
+                signal: controller.signal,
+            });
+            if (controller.signal.aborted) return;
+            const lastPage = Math.max(1, Math.ceil(data.total / moderationPageSize));
+            if (page > lastPage) {
+                void loadUserListingActivity(userId, lastPage);
+                return;
+            }
+            if (!data.items.length) {
+                $activity.text('No active or past listings on record.');
+                return;
+            }
+            $activity.html(`
+                <div class="space-y-2">
+                    ${data.items.map(listing => `
+                        <div class="adm-modal-list-row">
+                            <span class="font-semibold text-white truncate">${escapeHtml(listing.title)}</span>
+                            <div class="flex items-center gap-2 flex-shrink-0">
+                                <span class="text-slate-300 adm-tabular">${escapeHtml(formatPrice(listing.price))}</span>
+                                ${statusBadgeHtml(listing.status)}
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+                ${lastPage > 1 ? `
+                    <div class="flex flex-wrap items-center gap-2 mt-3">
+                        ${page > 1 ? `<button type="button" class="adm-btn adm-btn-neutral" data-activity-page="${page - 1}">Previous listings</button>` : ''}
+                        <span class="text-xs text-slate-300">Page ${page} of ${lastPage}</span>
+                        ${page < lastPage ? `<button type="button" class="adm-btn adm-btn-neutral" data-activity-page="${page + 1}">Next listings</button>` : ''}
+                    </div>
+                ` : ''}
+            `);
+            $activity.find('[data-activity-page]').on('click', function () {
+                void loadUserListingActivity(userId, Number(this.dataset.activityPage));
+            });
+        } catch (error) {
+            if (!controller.signal.aborted) $activity.text(error.message);
+        } finally {
+            if (activityRequest === controller) activityRequest = null;
+        }
     }
 
     function openReportModal(reportId) {
-        const report = state.reports.find(r => r.id === reportId);
-        if (!report) return;
-        const targetListing = report.targetListingId ? state.listings.find(l => l.id === report.targetListingId) : null;
-        const targetUser = report.targetUserId ? state.users.find(u => u.id === report.targetUserId) : null;
+        const item = moderationTabs.reports.data?.items.find(r => String(r.id) === reportId);
+        if (!item) return;
+        const report = prepareReport(item);
+        const { targetListing, targetUser } = report;
 
         $('#adm-report-error').empty();
         $('#adm-report-modal-title').text(`Review ${report.id}`);
@@ -593,7 +755,7 @@ export function initAdmin() {
         if (!report.decision) {
             actions.push('dismiss');
             if (targetListing) actions.push('remove_listing');
-            if (targetUser && targetUser.role !== 'Admin') {
+            if (targetUser && targetUser.role !== 'admin') {
                 actions.push('warn_user');
                 if (targetUser.status === 'Active') actions.push('suspend_user');
                 if (targetUser.status !== 'Banned') actions.push('ban_user');
@@ -610,57 +772,40 @@ export function initAdmin() {
     $('.adm-tab-btn').on('click', function () {
         setActiveTab($(this).attr('data-adm-tab'));
     });
+    function changeModerationPage(step) {
+        const tab = moderationTabs[activeTab];
+        if (!tab?.data) return;
+        const page = tab.page + step;
+        if (page < 1 || page > Math.ceil(tab.data.total / moderationPageSize)) return;
+        tab.page = page;
+        tab.data = null;
+        void loadModerationPage();
+    }
+    $previousPage.on('click', () => changeModerationPage(-1));
+    $nextPage.on('click', () => changeModerationPage(1));
 
-    $('#adm-report-status-filters').on('click', '.adm-pill-btn', function () {
-        const $group = $('#adm-report-status-filters');
-        const $prev = $group.find('.adm-pill-btn.adm-pill-active');
-        if (this === $prev[0]) return;
-        const direction = $(this).index('.adm-pill-btn') > $prev.index('.adm-pill-btn') ? 1 : -1;
-        reportStatusFilter = $(this).attr('data-report-status');
-        $group.find('.adm-pill-btn').removeClass('adm-pill-active');
-        $(this).addClass('adm-pill-active');
-        positionFilterSlider($group, true);
-        renderReports();
-        animateRegion($('#adm-reports-list'), direction);
-    });
-    $('#adm-reports-search').on('input', function () {
-        reportSearch = $(this).val() || '';
-        renderReports();
-    });
-
-    $('#adm-user-status-filters').on('click', '.adm-pill-btn', function () {
-        const $group = $('#adm-user-status-filters');
-        const $prev = $group.find('.adm-pill-btn.adm-pill-active');
-        if (this === $prev[0]) return;
-        const direction = $(this).index('.adm-pill-btn') > $prev.index('.adm-pill-btn') ? 1 : -1;
-        userStatusFilter = $(this).attr('data-user-status');
-        $group.find('.adm-pill-btn').removeClass('adm-pill-active');
-        $(this).addClass('adm-pill-active');
-        positionFilterSlider($group, true);
-        renderUsers();
-        animateRegion($('#adm-panel-users .adm-user-groups'), direction);
-    });
-    $('#adm-users-search').on('input', function () {
-        userSearch = $(this).val() || '';
-        renderUsers();
-    });
-
-    $('#adm-listing-status-filters').on('click', '.adm-pill-btn', function () {
-        const $group = $('#adm-listing-status-filters');
-        const $prev = $group.find('.adm-pill-btn.adm-pill-active');
-        if (this === $prev[0]) return;
-        const direction = $(this).index('.adm-pill-btn') > $prev.index('.adm-pill-btn') ? 1 : -1;
-        listingStatusFilter = $(this).attr('data-listing-status');
-        $group.find('.adm-pill-btn').removeClass('adm-pill-active');
-        $(this).addClass('adm-pill-active');
-        positionFilterSlider($group, true);
-        renderListings();
-        animateRegion($('#adm-panel-listings .adm-table-wrap'), direction);
-    });
-    $('#adm-listings-search').on('input', function () {
-        listingSearch = $(this).val() || '';
-        renderListings();
-    });
+    for (const [tabName, filterName] of [['reports', 'report'], ['users', 'user'], ['listings', 'listing']]) {
+        const tab = moderationTabs[tabName];
+        const $group = $(`#adm-${filterName}-status-filters`);
+        $group.on('click', '.adm-pill-btn', function () {
+            if (this === $group.find('.adm-pill-active')[0]) return;
+            tab.status = $(this).attr(`data-${filterName}-status`);
+            tab.page = 1;
+            tab.data = null;
+            $group.find('.adm-pill-active').removeClass('adm-pill-active');
+            $(this).addClass('adm-pill-active');
+            positionFilterSlider($group, true);
+            void loadModerationPage();
+        });
+        $(`#adm-${tabName}-search`).on('input', function () {
+            tab.search = $(this).val() || '';
+            tab.page = 1;
+            tab.data = null;
+            cancelModerationLoad();
+            $pagination.addClass('hidden');
+            searchTimer = setTimeout(() => void loadModerationPage(), 250);
+        });
+    }
 
     $('#adm-reports-list').on('click', '.adm-review-report-btn', function () {
         openReportModal(this.dataset.reportId);
@@ -678,7 +823,7 @@ export function initAdmin() {
     });
 
     function confirmUserAction(userId, decision) {
-        const user = state.users.find(item => item.id === userId);
+        const user = moderationTabs.users.data?.items.find(item => item.id === userId);
         if (!user) return;
         const messages = {
             suspend_user: 'This account will be unable to post listings or send messages until restored.',
@@ -713,7 +858,7 @@ export function initAdmin() {
     });
 
     $('#adm-listings-tbody').on('click', '.adm-moderate-listing-btn', function () {
-        const listing = state.listings.find(item => item.id === Number(this.dataset.listingId));
+        const listing = moderationTabs.listings.data?.items.find(item => item.id === Number(this.dataset.listingId));
         if (!listing) return;
         const decision = listing.hidden ? 'restore_listing' : 'remove_listing';
         openConfirmModal({
@@ -744,17 +889,46 @@ export function initAdmin() {
             closeModal('adm-confirm-modal');
             closeModal('adm-report-modal');
             closeModal('adm-user-modal');
+            closeModal('adm-inquiry-modal');
         }
     });
 
     $('#adm-toast-close').on('click', () => $toast.addClass('hidden'));
+    $refreshInquiries.on('click', () => void loadContactInquiries());
+    $olderInquiries.on('click', () => void loadContactInquiries(true));
+    window.addEventListener('pagehide', () => {
+        clearContactInquiries();
+        cancelModerationLoad();
+        invalidateModerationPages();
+        closeModal('adm-user-modal');
+        closeModal('adm-report-modal');
+        closeModal('adm-confirm-modal');
+    });
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        if (activeTab === 'inquiries') void loadContactInquiries();
+        else void loadModerationPage();
+    });
+    window.addEventListener('storage', event => {
+        if (event.key !== SESSION_CHANGE_KEY) return;
+        clearContactInquiries();
+        cancelModerationLoad();
+        invalidateModerationPages();
+        closeModal('adm-user-modal');
+        closeModal('adm-report-modal');
+        closeModal('adm-confirm-modal');
+        $('#adm-user-modal-body, #adm-report-modal-body, #adm-summary dd').empty();
+        $pagination.addClass('hidden');
+        if (activeTab === 'inquiries') $inquiriesStatus.text('Your session changed. Refresh to check access.');
+        else $moderationStatus.text('Your session changed. Reload to check access.');
+    });
 
     $(window).on('resize', () => {
         positionTabPill(false);
         positionVisibleFilterSliders(false);
     });
 
-    void refreshModerationData();
+    void loadModerationPage();
     requestAnimationFrame(() => {
         positionTabPill(false);
         positionVisibleFilterSliders(false);
