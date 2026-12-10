@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS public.users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS profile_photo_path TEXT;
+
 -- 2. CATEGORIES TABLE
 CREATE TABLE IF NOT EXISTS public.categories (
     id SERIAL PRIMARY KEY,
@@ -163,6 +165,8 @@ BEGIN
         'product_id', p.id,
         'listing_title', p.title,
         'peer_name', seller.name,
+        'avatar_user_id', seller.id,
+        'avatar_photo_path', seller.profile_photo_path,
         'expected_seller_id', seller.id,
         'conversation_id', c.id
     ) INTO listing_context
@@ -204,6 +208,8 @@ BEGIN
             p.id AS product_id,
             COALESCE(p.title, c.listing_title) AS listing_title,
             peer.name AS peer_name,
+            peer.id AS avatar_user_id,
+            peer.profile_photo_path AS avatar_photo_path,
             latest.id AS last_message_id,
             latest.created_at AS last_message_at
         FROM chat_private.conversations AS c
@@ -256,7 +262,9 @@ BEGIN
         'conversation_id', c.id,
         'product_id', p.id,
         'listing_title', COALESCE(p.title, c.listing_title),
-        'peer_name', peer.name
+        'peer_name', peer.name,
+        'avatar_user_id', peer.id,
+        'avatar_photo_path', peer.profile_photo_path
     ) INTO conversation
     FROM chat_private.conversations AS c
     JOIN public.users AS peer ON peer.id = CASE WHEN c.buyer_id = p_actor_id THEN c.seller_id ELSE c.buyer_id END
@@ -1020,6 +1028,8 @@ BEGIN
                o.created_at, o.previous_offer_id IS NOT NULL AS is_counter,
                o.buyer_id = p_actor_id AS is_buyer, o.proposer_id = p_actor_id AS is_proposer,
                CASE WHEN o.buyer_id = p_actor_id THEN seller.name ELSE buyer.name END AS peer_name,
+               CASE WHEN o.buyer_id = p_actor_id THEN seller.id ELSE buyer.id END AS avatar_user_id,
+               CASE WHEN o.buyer_id = p_actor_id THEN seller.profile_photo_path ELSE buyer.profile_photo_path END AS avatar_photo_path,
                o.status = 'Pending' AND o.proposer_id <> p_actor_id AS can_respond,
                coalesce(p.status = 'Available' AND buyer.account_status = 'Active'
                         AND seller.account_status = 'Active', false) AS can_negotiate
@@ -1423,7 +1433,8 @@ BEGIN
     END IF;
 
     WITH chats AS (
-        SELECT c.id AS conversation_id, buyer.name AS buyer_name, latest.id AS latest_id
+        SELECT c.id AS conversation_id, buyer.name AS buyer_name, buyer.id AS avatar_user_id,
+            buyer.profile_photo_path AS avatar_photo_path, latest.id AS latest_id
         FROM chat_private.conversations c
         JOIN public.users buyer ON buyer.id = c.buyer_id AND buyer.account_status = 'Active'
         CROSS JOIN LATERAL (
@@ -1440,7 +1451,9 @@ BEGIN
         SELECT * FROM page ORDER BY latest_id DESC LIMIT 5
     )
     SELECT jsonb_build_object(
-        'items', coalesce(jsonb_agg(jsonb_build_object('conversation_id', conversation_id, 'buyer_name', buyer_name)
+        'items', coalesce(jsonb_agg(jsonb_build_object(
+            'conversation_id', conversation_id, 'buyer_name', buyer_name,
+            'avatar_user_id', avatar_user_id, 'avatar_photo_path', avatar_photo_path)
             ORDER BY latest_id DESC), '[]'::jsonb),
         'snapshot_id', coalesce(p_snapshot_id, max(latest_id)),
         'next_before_id', CASE WHEN (SELECT count(*) FROM page) > 5 THEN min(latest_id) END

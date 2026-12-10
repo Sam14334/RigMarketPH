@@ -1,7 +1,8 @@
 /** Admin moderation screens for users, listings, and reports. */
 
 import { escapeHtml, request } from '../core/api.js';
-import { formatPrice } from '../core/catalog.js';
+import { formatPrice } from '../core/catalog.js?v=20261210-2';
+import { avatarMarkup } from '../components/avatar.js';
 
 const decisions = {
     dismiss: 'Dismiss report',
@@ -271,7 +272,7 @@ export function initAdmin() {
             } else if (r.kind === 'user_report' && targetUser) {
                 targetChipHtml = `
                     <div class="adm-target-chip">
-                        <span class="rm-user-avatar" aria-hidden="true">${escapeHtml(targetUser.name.charAt(0).toUpperCase())}</span>
+                        ${avatarMarkup(targetUser.name, targetUser.photo_url)}
                         <div class="adm-user-meta">
                             <span class="font-semibold text-white block leading-tight">${escapeHtml(targetUser.name)}</span>
                             <span class="text-xs text-slate-400">${escapeHtml(targetUser.email)} &bull; Status: ${escapeHtml(targetUser.status)}</span>
@@ -344,7 +345,7 @@ export function initAdmin() {
             <tr>
                 <td>
                     <div class="adm-user-cell">
-                        <span class="adm-user-avatar${isAdmin ? ' adm-user-avatar-admin' : ''}" aria-hidden="true">${escapeHtml(u.name.charAt(0).toUpperCase())}</span>
+                        ${avatarMarkup(u.name, u.photo_url, isAdmin ? 'adm-user-avatar adm-user-avatar-admin' : 'adm-user-avatar')}
                         <div class="adm-user-meta">
                             <div class="adm-user-name">${escapeHtml(u.name)}</div>
                             <div class="adm-user-joined">Joined ${escapeHtml(u.joined)}</div>
@@ -479,7 +480,7 @@ export function initAdmin() {
         $('#adm-user-modal-title').text(`Account Details — ${user.name}`);
         $('#adm-user-modal-body').html(`
             <div class="adm-modal-box adm-user-cell">
-                <span class="adm-user-avatar adm-user-avatar-lg${isAdmin ? ' adm-user-avatar-admin' : ''}" aria-hidden="true">${escapeHtml(user.name.charAt(0).toUpperCase())}</span>
+                ${avatarMarkup(user.name, user.photo_url, isAdmin ? 'adm-user-avatar adm-user-avatar-lg adm-user-avatar-admin' : 'adm-user-avatar adm-user-avatar-lg')}
                 <div class="adm-user-meta flex-grow">
                     <div class="flex items-center gap-2 flex-wrap">
                         <h3 class="font-bold text-white">${escapeHtml(user.name)}</h3>

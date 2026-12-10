@@ -21,7 +21,7 @@ import {
     categoryNames,
     matchesSearch,
     generateProductCard,
-} from '../core/catalog.js';
+} from '../core/catalog.js?v=20261210-2';
 
 function renderFilters(selector, className, values) {
     const $container = $(selector);

@@ -102,6 +102,11 @@ function admin_moderation_data_action(): never
     moderation_get();
     $admin = require_admin_api();
     $data = moderation_rpc('admin_moderation_data', ['p_admin' => (int) $admin['id']]);
+    $profiles = profile_cards(array_column($data['users'], 'id'), activeOnly: false);
+    foreach ($data['users'] as &$user) {
+        $user['photo_url'] = $profiles[(int) $user['id']]['photo_url'] ?? null;
+    }
+    unset($user);
     json_response(['ok' => true, 'data' => $data]);
 }
 

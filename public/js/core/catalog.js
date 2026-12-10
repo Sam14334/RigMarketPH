@@ -15,6 +15,7 @@
 
 import { request, escapeHtml } from './api.js';
 import { matchesLocation } from '../components/location-picker.js';
+import { avatarMarkup } from '../components/avatar.js';
 
 export const CATALOG_PAGE_SIZE = 12;
 export const LISTING_STATUSES = ['Available', 'Reserved', 'Sold'];
@@ -74,6 +75,11 @@ export function generateProductCard(product, index = 0) {
     const videoBadge = product.has_video
         ? '<span class="absolute bottom-2 left-2 bg-slate-900/90 text-white text-[11px] px-2 py-0.5 rounded shadow flex items-center gap-1 font-medium"><i class="fas fa-play text-brand text-[9px]"></i> Video</span>'
         : '';
+    const seller = product.seller_name
+        ? '<div class="flex items-center gap-2 mb-3 text-xs text-slate-300">'
+            + avatarMarkup(product.seller_name, product.seller_photo_url)
+            + '<span class="truncate">' + escapeHtml(product.seller_name) + '</span></div>'
+        : '';
 
     return `
         <a href="details.php?id=${escapeHtml(product.id)}" ${delayStyle} class="listing-card-animate bg-slate-800 border border-slate-700 rounded-lg overflow-hidden hover:shadow-xl hover:border-brand hover:-translate-y-1 transition-all duration-200 flex flex-col relative group cursor-pointer block">
@@ -87,6 +93,7 @@ export function generateProductCard(product, index = 0) {
                 <h3 class="font-bold text-white mb-1 truncate text-lg group-hover:text-brand transition-colors" title="${escapeHtml(product.title)}">${escapeHtml(product.title)}</h3>
                 <p class="text-xs text-slate-400 mb-3 italic h-8 overflow-hidden line-clamp-2" title="${escapeHtml(product.specs)}">${escapeHtml(product.specs)}</p>
                 <p class="text-white font-bold text-xl mb-4">${escapeHtml(formatPrice(product.price))}</p>
+                ${seller}
                 <div class="flex justify-between items-center text-xs text-slate-400 mt-auto pt-3 border-t border-slate-700">
                     <span class="${condBadgeClass} px-2 py-1 rounded font-medium">${escapeHtml(product.condition)}</span>
                     <span><i class="fas fa-map-marker-alt text-red-500"></i> ${escapeHtml(product.location)}</span>

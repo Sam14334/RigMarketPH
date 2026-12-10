@@ -144,6 +144,9 @@ function offer_rpc(string $function, array $arguments): never
 {
     $result = supabase_request('rpc/' . $function, method: 'POST', body: $arguments, serverOnly: true);
     if (($result['ok'] ?? false) === true) {
+        if ($function === 'offers_inbox') {
+            $result['data'] = array_map(profile_photo_for_response(...), $result['data']);
+        }
         json_response($result);
     }
 

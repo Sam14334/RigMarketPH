@@ -1,9 +1,11 @@
 import { request } from '../core/api.js';
-import { generateProductCard } from '../core/catalog.js';
+import { generateProductCard } from '../core/catalog.js?v=20261210-2';
+import { avatarContents } from '../components/avatar.js';
 
 export async function initSeller() {
     const id = new URLSearchParams(window.location.search).get('id');
     const $profile = $('#seller-profile');
+    const $avatar = $('#seller-avatar');
     const $status = $('#seller-status');
     const $error = $('#seller-error');
     const $listings = $('#seller-listings');
@@ -25,9 +27,9 @@ export async function initSeller() {
             const query = { id };
             if (beforeId !== null) query.before_id = beforeId;
             const { data } = await request('seller_profile', { query });
-            const { name } = data.seller;
+            const { name, photo_url: photoUrl } = data.seller;
             $('#seller-name').text(name);
-            $('#seller-initial').text(Array.from(name.trim())[0]?.toUpperCase() || '?');
+            $avatar.html(avatarContents(name, photoUrl));
             $profile.add('#seller-listings-heading').removeClass('hidden');
             document.title = 'RigMarket PH - ' + name;
 

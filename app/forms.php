@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/profile.php';
 
 const CONTACT_EMAIL_MAX_LENGTH = 100;
 
@@ -55,7 +56,7 @@ function current_user(): ?array
 
     $accounts = supabase_request('users', [
         'id' => 'eq.' . (int) ($user['id'] ?? 0),
-        'select' => 'account_status,session_version,roles(name)',
+        'select' => 'name,profile_photo_path,account_status,session_version,roles(name)',
         'limit' => 1,
     ]);
     if ($accounts === null) {
@@ -66,6 +67,8 @@ function current_user(): ?array
         return null;
     }
 
+    $user['name'] = $account['name'];
+    $user['photo_url'] = profile_photo_url((int) $user['id'], $account['profile_photo_path'] ?? null);
     $user['role'] = $account['roles']['name'] ?? 'user';
     $user['account_status'] = $account['account_status'];
     unset($user['session_version']);
