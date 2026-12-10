@@ -16,12 +16,8 @@
 
 import { request, SESSION_CHANGE_KEY, generateClientId } from '../core/api.js';
 import { initReportDialog } from './report.js';
-import { updateNavigation } from '../components/navigation.js?v=20261207-9';
-
-function peerInitial(name) {
-    const trimmed = String(name || '').trim();
-    return (trimmed.charAt(0) || '?').toUpperCase();
-}
+import { updateNavigation } from '../components/navigation.js?v=20261210-2';
+import { avatarContents, avatarMarkup } from '../components/avatar.js';
 
 function parseTimestamp(value) {
     if (!value) return null;
@@ -248,7 +244,7 @@ export async function initChat() {
                 'data-conversation-id': item.conversation_id,
             })
             .append(
-                $('<span class="chat-avatar" aria-hidden="true">').text(peerInitial(item.peer_name)),
+                $(avatarMarkup(item.peer_name, item.photo_url, 'chat-avatar')),
                 $('<div class="chat-list-meta">').append(
                     $topRow,
                     $('<span class="chat-list-listing">').text(item.listing_title)
@@ -309,7 +305,7 @@ export async function initChat() {
     function renderHeader(context) {
         if (active) active.context = context;
         $peer.text(context.peer_name);
-        $peerAvatar.text(peerInitial(context.peer_name));
+        $peerAvatar.html(avatarContents(context.peer_name, context.photo_url));
         $reportUser.toggleClass('hidden', !active?.canSubmitReports || !context.conversation_id);
         $adminDashboardLink.toggleClass('hidden', !active?.isAdmin);
         $listingLink.text(context.listing_title).toggleClass('hidden', !context.product_id);

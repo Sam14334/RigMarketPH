@@ -94,7 +94,15 @@ function chat_rpc(string $name, array $arguments): never
         chat_error('not_found', 'Listing or conversation not found.', 404);
     }
     if (($result['ok'] ?? null) === true && is_array($result['data'] ?? null)) {
-        json_response(['ok' => true, 'data' => $result['data']]);
+        $data = $result['data'];
+        if ($name === 'chat_listing_context') {
+            $data = profile_photo_for_response($data);
+        } elseif ($name === 'chat_inbox') {
+            $data['items'] = array_map(profile_photo_for_response(...), $data['items']);
+        } elseif ($name === 'chat_thread') {
+            $data['conversation'] = profile_photo_for_response($data['conversation']);
+        }
+        json_response(['ok' => true, 'data' => $data]);
     }
     if (($result['ok'] ?? null) === false) {
         match ($result['code'] ?? null) {

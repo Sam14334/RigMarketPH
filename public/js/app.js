@@ -14,25 +14,26 @@
  */
 
 import { getSession, SESSION_CHANGE_KEY, generateClientId } from './core/api.js';
-import { initNavigation, updateNavigation, syncGuestNavigation } from './components/navigation.js?v=20261207-10';
+import { initNavigation, updateNavigation, syncGuestNavigation } from './components/navigation.js?v=20261210-2';
 import { initLocationPickers } from './components/location-picker.js';
+import { initAvatarFallbacks } from './components/avatar.js';
 
 /**
  * Maps `body[data-page]` identifiers to their dedicated lazy-loaded page initializer.
  */
 const PAGE_LOADERS = {
-    index: () => import('./pages/home.js').then(m => m.initHome()),
-    products: () => import('./pages/market.js').then(m => m.initMarket()),
-    details: () => import('./pages/details.js?v=20261208-2').then(m => m.initDetails()),
-    seller: () => import('./pages/seller.js').then(m => m.initSeller()),
+    index: () => import('./pages/home.js?v=20261210-2').then(m => m.initHome()),
+    products: () => import('./pages/market.js?v=20261210-2').then(m => m.initMarket()),
+    details: () => import('./pages/details.js?v=20261210-2').then(m => m.initDetails()),
+    seller: () => import('./pages/seller.js?v=20261210-2').then(m => m.initSeller()),
     listing: () => import('./pages/listing-create.js?v=20261209-3').then(m => m.initListing()),
     'my-listings': () => import('./pages/my-listings.js?v=20261208-1').then(m => m.initMyListings()),
-    offers: () => import('./pages/offers.js?v=20261208-1').then(m => m.initOffers()),
+    offers: () => import('./pages/offers.js?v=20261210-2').then(m => m.initOffers()),
     'edit-listing': () => import('./pages/listing-edit.js').then(m => m.initEditListing()),
     contact: () => import('./pages/contact.js').then(m => m.initContact()),
-    chat: () => import('./pages/chat.js?v=20261207-11').then(m => m.initChat()),
+    chat: () => import('./pages/chat.js?v=20261210-2').then(m => m.initChat()),
     login: () => import('./pages/auth.js?v=20261207-2').then(m => m.initAuth()),
-    admin: () => import('./pages/admin.js?v=20261207-11').then(m => m.initAdmin()),
+    admin: () => import('./pages/admin.js?v=20261210-2').then(m => m.initAdmin()),
 };
 
 function handleAuthQueryNotices() {
@@ -70,6 +71,7 @@ function handleAuthQueryNotices() {
 }
 
 $(function () {
+    initAvatarFallbacks();
     handleAuthQueryNotices();
     initNavigation();
     initLocationPickers();

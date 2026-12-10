@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/profile.php';
+
 const SELLER_LISTINGS_PAGE_SIZE = 12;
 
 function seller_profile_action(): never
@@ -17,7 +19,7 @@ function seller_profile_action(): never
     }
 
     $sellers = supabase_request('users', [
-        'select' => 'id,name',
+        'select' => 'id,name,profile_photo_path',
         'id' => 'eq.' . $sellerId,
         'account_status' => 'eq.Active',
         'limit' => 1,
@@ -35,7 +37,7 @@ function seller_profile_action(): never
         'deletion_started_at' => 'is.null',
     ];
     $query = $visibility + [
-        'select' => 'id,title,price,image,condition,location,status,specs,categories(name),listing_images(media_type)',
+        'select' => 'id,user_id,title,price,image,condition,location,status,specs,categories(name),listing_images(media_type)',
         'order' => 'id.desc',
         'limit' => SELLER_LISTINGS_PAGE_SIZE + 1,
     ];
@@ -58,10 +60,18 @@ function seller_profile_action(): never
     }
 
     $hasMore = count($rows) > SELLER_LISTINGS_PAGE_SIZE;
-    $listings = array_map(normalize_product(...), array_slice($rows, 0, SELLER_LISTINGS_PAGE_SIZE));
+    $seller = [
+        'id' => $sellerId,
+        'name' => $sellers[0]['name'],
+        'photo_url' => profile_photo_url($sellerId, $sellers[0]['profile_photo_path']),
+    ];
+    $listings = array_map(
+        static fn (array $listing): array => normalize_product($listing, [$sellerId => $seller]),
+        array_slice($rows, 0, SELLER_LISTINGS_PAGE_SIZE)
+    );
 
     json_response(['ok' => true, 'data' => [
-        'seller' => ['id' => $sellerId, 'name' => $sellers[0]['name']],
+        'seller' => $seller,
         'listings' => $listings,
         'next_before_id' => $hasMore ? (int) end($listings)['id'] : null,
     ]]);

@@ -117,7 +117,8 @@ $pageTitle = 'Listing Details';
                         <div>
                             <p class="text-xs text-slate-400 uppercase font-bold tracking-wide mb-1">Listed by</p>
                             <p class="font-bold text-white text-lg flex items-center">
-                                <i class="fas fa-user-circle text-brand mr-2 text-2xl"></i> <span id="detail-seller"></span>
+                                <span id="detail-seller-avatar" class="rm-user-avatar rm-avatar rm-avatar-seller mr-2" aria-hidden="true"></span>
+                                <span id="detail-seller"></span>
                             </p>
                             <a id="detail-seller-profile" class="hidden text-sm text-slate-300 underline hover:text-white">View seller profile</a>
                             <p id="detail-location" class="text-sm text-slate-400 mt-2 flex items-center font-medium">

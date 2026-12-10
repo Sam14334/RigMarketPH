@@ -1,4 +1,5 @@
 import { request, SESSION_CHANGE_KEY } from '../core/api.js';
+import { avatarMarkup } from './avatar.js';
 
 export function initListingReservation(product, user, { onStatusChange, openOnLoad = false }) {
     if (user?.account_status !== 'Active' || !product.user_id) return;
@@ -113,7 +114,7 @@ export function initListingReservation(product, user, { onStatusChange, openOnLo
         const name = document.createElement('span');
         name.className = 'min-w-0 break-words';
         name.textContent = buyer.buyer_name;
-        label.append(radio, name);
+        label.append(radio, $(avatarMarkup(buyer.buyer_name, buyer.photo_url))[0], name);
         return label;
     }
 
