@@ -6,8 +6,8 @@ require_once dirname(__DIR__) . '/app/listings.php';
 
 $editing = array_key_exists('edit', $_GET);
 $pageTitle = $editing ? 'Edit Listing' : 'Make a Listing';
+$listingToken = listing_management_token();
 if ($editing) {
-    $listingToken = listing_management_token();
     $listingId = listing_integer($_GET['edit']);
     if ($listingId === null) {
         http_response_code(400);

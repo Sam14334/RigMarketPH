@@ -206,8 +206,8 @@ $activePage = 'index.php';
                 <p class="text-sm mt-2">Connecting Filipino PC enthusiasts since 2024.</p>
             </div>
             <div class="space-x-4 text-sm">
-                <a href="#" class="hover:text-white transition">Terms of Service</a>
-                <a href="#" class="hover:text-white transition">Privacy Policy</a>
+                <a href="terms.php" class="hover:text-white transition">Terms of Service</a>
+                <a href="privacy.php" class="hover:text-white transition">Privacy Policy</a>
                 <a href="about.php" class="hover:text-white transition">About Us</a>
             </div>
         </div>

@@ -320,7 +320,8 @@ function authenticate(string $email, string $password): ?array
     }
 
     if (!account_session_is_valid($user, (int) $user['session_version'])) {
-        return null;
+        http_response_code(403);
+        render_result('Account Restricted', 'error', 'Your account is restricted and cannot sign in.', 'Try Again', 'login.php');
     }
 
     if ($legacyPassword && strlen($password) <= 72 && !str_contains($password, "\0")) {

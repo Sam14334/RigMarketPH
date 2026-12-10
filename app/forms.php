@@ -79,7 +79,7 @@ function current_user(): ?array
 function account_session_is_valid(?array $account, int $sessionVersion): bool
 {
     return (int) ($account['session_version'] ?? -1) === $sessionVersion
-        && in_array($account['account_status'] ?? null, ['Active', 'Suspended'], true);
+        && ($account['account_status'] ?? null) === 'Active';
 }
 
 function authenticated_page_token(string $sessionKey): string
