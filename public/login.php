@@ -88,7 +88,7 @@ $inactiveTab = 'text-slate-400 hover:text-brand bg-slate-900';
                             </div>
                         </div>
                         <div class="flex justify-between items-center text-sm">
-                            <label class="flex items-center text-slate-400"><input type="checkbox" class="mr-2 rounded text-brand border-slate-600 bg-slate-700"> Remember me</label>
+                            <label class="flex items-center text-slate-400"><input type="checkbox" name="remember_me" value="1" class="mr-2 rounded text-brand border-slate-600 bg-slate-700"> Remember me</label>
                             <a href="password-reset.php" class="text-brand hover:underline">Forgot password?</a>
                         </div>
                         <button type="submit" class="w-full bg-brand text-white font-bold py-3 rounded hover:bg-brandDark transition shadow-md">

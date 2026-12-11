@@ -6,6 +6,8 @@ require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/layout.php';
 require_once dirname(__DIR__) . '/app/password_reset.php';
 
+const REMEMBER_ME_LIFETIME = 2592000; // 30 days
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect('index.php', 302);
 }
@@ -68,7 +70,8 @@ function submit_login(): never
         render_result('Login Failed', 'error', 'Invalid email or password.', 'Try Again', 'login.php');
     }
 
-    start_user_session($user);
+    $remember = ($_POST['remember_me'] ?? '') === '1';
+    start_user_session($user, $remember);
     redirect('index.php?login=success');
 }
 
@@ -343,12 +346,23 @@ function authenticate(string $email, string $password): ?array
     ];
 }
 
-function start_user_session(array $user): void
+function start_user_session(array $user, bool $remember = false): void
 {
     if (session_status() !== PHP_SESSION_ACTIVE) {
         session_start(['use_strict_mode' => true]);
     }
     session_regenerate_id(true);
+    if ($remember && ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), session_id(), [
+            'expires' => time() + REMEMBER_ME_LIFETIME,
+            'path' => $params['path'],
+            'domain' => $params['domain'],
+            'secure' => $params['secure'],
+            'httponly' => $params['httponly'],
+            'samesite' => $params['samesite'],
+        ]);
+    }
     unset($_SESSION['login_csrf'], $_SESSION['listing_csrf'], $_SESSION['chat_csrf'], $_SESSION['admin_csrf'], $_SESSION['report_csrf'], $_SESSION['offer_csrf'], $_SESSION['profile_csrf'], $_SESSION['profile_saved']);
     unset($_SESSION['saved_search_csrf']);
     $_SESSION['user'] = $user;

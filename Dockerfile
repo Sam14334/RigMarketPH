@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev libcu
 
 ENV PORT=10000
 
-RUN printf '%s\n' 'session.cookie_secure=1' 'session.cookie_httponly=1' 'session.cookie_samesite=Lax' \
+RUN printf '%s\n' 'session.cookie_secure=1' 'session.cookie_httponly=1' 'session.cookie_samesite=Lax' 'session.gc_maxlifetime=2592000' \
     > "$PHP_INI_DIR/conf.d/rigmarket-session.ini"
 
 RUN sed -i 's/Listen 80/Listen ${PORT}/' /etc/apache2/ports.conf \
