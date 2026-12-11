@@ -63,7 +63,10 @@ $pageTitle = 'Listing Details';
                 </div>
                 
                 <h1 id="detail-title" class="text-3xl md:text-4xl font-bold text-white mb-2 leading-tight"></h1>
-                <p id="detail-price" class="text-3xl font-extrabold text-brand mb-6"></p>
+                <div class="flex flex-wrap items-center gap-3 mb-6">
+                    <p id="detail-price" class="text-3xl font-extrabold text-brand"></p>
+                    <span id="detail-negotiable" class="hidden rounded bg-slate-700 px-2 py-1 text-xs font-semibold text-slate-200">Negotiable</span>
+                </div>
 
                 <section id="listing-reservation" aria-label="Listing reservation" class="hidden mb-4">
                     <p id="listing-reservation-summary" class="hidden text-sm font-semibold text-yellow-300" role="status"></p>

@@ -320,7 +320,8 @@ function authenticate(string $email, string $password): ?array
     }
 
     if (!account_session_is_valid($user, (int) $user['session_version'])) {
-        return null;
+        http_response_code(403);
+        render_result('Account Restricted', 'error', 'Your account is restricted and cannot sign in.', 'Try Again', 'login.php');
     }
 
     if ($legacyPassword && strlen($password) <= 72 && !str_contains($password, "\0")) {
@@ -349,6 +350,7 @@ function start_user_session(array $user): void
     }
     session_regenerate_id(true);
     unset($_SESSION['login_csrf'], $_SESSION['listing_csrf'], $_SESSION['chat_csrf'], $_SESSION['admin_csrf'], $_SESSION['report_csrf'], $_SESSION['offer_csrf'], $_SESSION['profile_csrf'], $_SESSION['profile_saved']);
+    unset($_SESSION['saved_search_csrf']);
     $_SESSION['user'] = $user;
 }
 

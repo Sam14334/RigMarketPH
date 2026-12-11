@@ -3,7 +3,7 @@ require_once dirname(__DIR__) . '/app/layout.php';
 $pageTitle = 'Browse Products';
 require_once dirname(__DIR__) . '/app/data.php';
 $activePage = 'products.php';
-$marketPriceLimit = 999999999;
+$marketPriceLimit = MARKET_PRICE_LIMIT;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -155,6 +155,16 @@ $marketPriceLimit = 999999999;
                     Search
                 </button>
             </form>
+            <div id="market-saved-searches" class="hidden mt-3 text-sm">
+                <div class="flex flex-wrap items-start gap-3">
+                    <button type="button" id="save-market-search" disabled class="border border-slate-600 rounded px-3 py-2 font-semibold hover:bg-slate-700 disabled:opacity-50">Save search</button>
+                    <details class="border border-slate-600 rounded px-3 py-2 max-w-full">
+                        <summary class="cursor-pointer font-semibold">Saved searches</summary>
+                        <ul id="market-saved-search-list" class="mt-2 space-y-2"></ul>
+                    </details>
+                </div>
+                <p id="market-saved-search-status" class="mt-2 text-slate-300" role="status"></p>
+            </div>
         </div>
 
         <div class="flex flex-col md:flex-row gap-6">
@@ -199,7 +209,7 @@ $marketPriceLimit = 999999999;
 
             <section class="market-filter-group" aria-labelledby="market-condition-title">
                 <h3 id="market-condition-title">Condition</h3>
-                <div class="market-filter-options">
+                <div id="condition-filters" class="market-filter-options">
                     <?php foreach (CONDITIONS as $condition): ?>
                         <label class="market-filter-option">
                             <input type="checkbox" class="filter-condition" value="<?= escape($condition) ?>">

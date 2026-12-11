@@ -5,6 +5,8 @@ require_once dirname(__DIR__) . '/app/db.php';
 require_once dirname(__DIR__) . '/app/data.php';
 require_once dirname(__DIR__) . '/app/forms.php';
 require_once dirname(__DIR__) . '/app/listings.php';
+require_once dirname(__DIR__) . '/app/drafts.php';
+require_once dirname(__DIR__) . '/app/saved_searches.php';
 require_once dirname(__DIR__) . '/app/sellers.php';
 require_once dirname(__DIR__) . '/app/chat.php';
 require_once dirname(__DIR__) . '/app/offers.php';
@@ -31,10 +33,17 @@ try {
         'session' => session_action(),
         'categories' => categories_action(),
         'products' => products_action(),
+        'saved_searches' => saved_searches_action(),
+        'save_search' => save_search_action(),
+        'delete_saved_search' => delete_saved_search_action(),
         'product' => product_action(),
         'seller_profile' => seller_profile_action(),
         'sign_upload' => sign_upload_action(),
         'create_listing' => create_listing_action(),
+        'listing_draft' => listing_draft_action(),
+        'listing_drafts' => listing_drafts_action(),
+        'save_listing_draft' => save_listing_draft_action(),
+        'delete_listing_draft' => delete_listing_draft_action(),
         'my_listings' => my_listings_action(),
         'owned_listing' => owned_listing_action(),
         'update_listing' => update_listing_action(),
@@ -213,7 +222,9 @@ function sign_upload_action(): never
 function create_listing_action(): never
 {
     require_post();
-    $user = current_user();
+    $body = post_body();
+    $draftId = isset($body['draft_id']) ? listing_integer($body['draft_id']) : null;
+    $user = isset($body['draft_id']) ? require_listing_mutation() : current_user();
     if ($user === null) {
         api_error('You must be logged in to post a listing.', 401);
     }
@@ -221,7 +232,9 @@ function create_listing_action(): never
         api_error('Your account is suspended and cannot post listings.', 403);
     }
 
-    $body = post_body();
+    if (isset($body['draft_id']) && $draftId === null) {
+        api_error('Invalid listing draft ID.', 422);
+    }
     $categoryId = input_text($body, 'category_id');
     $categoryName = input_text($body, 'category');
     $listing = [
@@ -231,6 +244,7 @@ function create_listing_action(): never
         'location' => input_text($body, 'location'),
         'specs' => input_text($body, 'specs'),
         'description' => input_text($body, 'description'),
+        'negotiable' => ($body['negotiable'] ?? false) === true,
     ];
 
     $rawMedia = $body['media'] ?? null;
@@ -268,7 +282,7 @@ function create_listing_action(): never
     }
 
     $responseStatus = null;
-    $product = save_listing($user, (int) $categories[0]['id'], $listing, $media, $responseStatus);
+    $product = save_listing($user, (int) $categories[0]['id'], $listing, $media, $responseStatus, $draftId);
     if (empty($product['id'])) {
         if ($responseStatus === 403) {
             rollback_uploaded_media($ownerId, $media);
@@ -276,6 +290,9 @@ function create_listing_action(): never
         }
         if (in_array($responseStatus, [400, 401, 404, 405, 409, 422], true)) {
             rollback_uploaded_media($ownerId, $media);
+            if ($responseStatus === 404 && $draftId !== null) {
+                api_error('Listing draft not found.', 404);
+            }
             if ($responseStatus === 422) {
                 api_error('Please select a valid listing category.', 422);
             }
@@ -503,7 +520,7 @@ function rollback_uploaded_media(int $ownerId, array $media): void
 /**
  * @param list<array{bucket: string, storage_path: string, image_url: string, media_type: string, is_primary: bool}> $media
  */
-function save_listing(array $user, int $categoryId, array $listing, array $media, ?int &$responseStatus): ?array
+function save_listing(array $user, int $categoryId, array $listing, array $media, ?int &$responseStatus, ?int $draftId): ?array
 {
     $coverUrl = null;
     foreach ($media as $item) {
@@ -525,6 +542,7 @@ function save_listing(array $user, int $categoryId, array $listing, array $media
         'image' => $coverUrl,
         'seller_name' => $user['name'],
         'date_posted' => date('M d, Y'),
+        'negotiable' => $listing['negotiable'],
     ];
 
     $galleryRows = [];
@@ -540,8 +558,14 @@ function save_listing(array $user, int $categoryId, array $listing, array $media
         ];
     }
 
-    return supabase_request('rpc/create_listing_with_media', method: 'POST', body: [
+    $arguments = [
         'p_product' => $product,
         'p_media' => $galleryRows,
-    ], responseStatus: $responseStatus);
+    ];
+    if ($draftId !== null) {
+        return supabase_request('rpc/publish_listing_draft', method: 'POST',
+            body: $arguments + ['p_draft_id' => $draftId], responseStatus: $responseStatus);
+    }
+    return supabase_request('rpc/create_listing_with_media', method: 'POST',
+        body: $arguments, responseStatus: $responseStatus);
 }

@@ -92,7 +92,10 @@ export function generateProductCard(product, index = 0) {
             <div class="p-4 flex-grow flex flex-col">
                 <h3 class="font-bold text-white mb-1 truncate text-lg group-hover:text-brand transition-colors" title="${escapeHtml(product.title)}">${escapeHtml(product.title)}</h3>
                 <p class="text-xs text-slate-400 mb-3 italic h-8 overflow-hidden line-clamp-2" title="${escapeHtml(product.specs)}">${escapeHtml(product.specs)}</p>
-                <p class="text-white font-bold text-xl mb-4">${escapeHtml(formatPrice(product.price))}</p>
+                <div class="flex flex-wrap items-center gap-2 mb-4">
+                    <p class="text-white font-bold text-xl">${escapeHtml(formatPrice(product.price))}</p>
+                    ${product.negotiable === true ? '<span class="rounded bg-slate-700 px-2 py-1 text-xs font-semibold text-slate-200">Negotiable</span>' : ''}
+                </div>
                 ${seller}
                 <div class="flex justify-between items-center text-xs text-slate-400 mt-auto pt-3 border-t border-slate-700">
                     <span class="${condBadgeClass} px-2 py-1 rounded font-medium">${escapeHtml(product.condition)}</span>

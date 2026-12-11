@@ -17,7 +17,7 @@ import {
     categoryNames,
     matchesSearch,
     generateProductCard,
-} from '../core/catalog.js?v=20261210-2';
+} from '../core/catalog.js?v=20261211-1';
 
 /**
  * Initializes the home page catalog feed, category filter bar, search, and back-to-top button.

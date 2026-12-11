@@ -4,7 +4,7 @@ declare(strict_types=1);
 const LISTING_STATUSES = ['Available', 'Reserved', 'Sold'];
 const LISTING_TITLE_MAX_LENGTH = 200;
 const MY_LISTINGS_PAGE_SIZE = 20;
-const LISTING_EDIT_FIELDS = 'id,title,category_id,price,condition,location,specs,description';
+const LISTING_EDIT_FIELDS = 'id,title,category_id,price,condition,location,specs,description,negotiable';
 
 function require_listing_user(string $method): array
 {
@@ -184,6 +184,9 @@ function update_listing_action(): never
         api_error('Please select a valid listing category.', 422);
     }
 
+    if (array_key_exists('negotiable', $body)) {
+        $fields['negotiable'] = $body['negotiable'] === true;
+    }
     $rows = supabase_request('products', owned_listing_filter($id, (int) $user['id']) + [
         'select' => LISTING_EDIT_FIELDS,
         'deletion_started_at' => 'is.null',

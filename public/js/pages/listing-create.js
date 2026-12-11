@@ -12,8 +12,8 @@
  *   progress tracking (`#upload-progress-wrap`), and submitting `create_listing`
  */
 
-import { request, getSession } from '../core/api.js';
-import { loadCategories } from '../core/catalog.js';
+import { request, getSession, listingMutation } from '../core/api.js';
+import { loadCategories } from '../core/catalog.js?v=20261211-1';
 
 const MAX_LISTING_IMAGES = 10;
 const MAX_LISTING_VIDEOS = 1;
@@ -56,6 +56,10 @@ export async function initListing() {
     const $form = $('#listing-form');
     const $category = $('#post-category');
     const $submit = $form.find('button[type="submit"]');
+    const $saveDraft = $('#listing-save-draft');
+    const $draftStatus = $('#listing-draft-status');
+    const draftId = document.body.dataset.draftId;
+    const submitLabel = $submit.text().trim();
     const $dropzone = $('#media-dropzone');
     const $fileInput = $('#post-media');
     const $previews = $('#media-previews');
@@ -69,6 +73,18 @@ export async function initListing() {
 
     const selectedMedia = [];
     let nextMediaId = 1;
+
+    function listingFields() {
+        return {
+            title: $('#post-title').val().trim(),
+            category_id: $category.val(),
+            price: $('#post-price').val().trim(),
+            condition: $('#post-condition').val(),
+            location: $('#post-location').val().trim(),
+            specs: $('#post-specs').val().trim(),
+            negotiable: $('#post-negotiable').prop('checked'),
+        };
+    }
 
     function showMediaError(message) {
         if (!message) {
@@ -241,27 +257,62 @@ export async function initListing() {
 
     if (categories.length === 0) {
         $category.find('option').text('Listing categories unavailable');
+        $draftStatus.text('Listing categories could not be loaded. Reload the page to try again.');
         return;
     }
 
     categories.forEach(category => {
         $('<option>').val(category.id).text(category.name).appendTo($category);
     });
+    if (draftId) {
+        try {
+            const { data } = await request('listing_draft', { query: { id: draftId } });
+            for (const [name, value] of Object.entries(data.fields)) {
+                const field = $form[0].elements.namedItem(name);
+                if (!field) continue;
+                if (field.type === 'checkbox') {
+                    field.checked = value === true;
+                } else {
+                    field.value = value;
+                }
+            }
+            $('#post-location').trigger('input');
+            $draftStatus.text('');
+        } catch (error) {
+            $draftStatus.text(error.message);
+            return;
+        }
+    }
     $category.prop('disabled', false);
-    $submit.prop('disabled', false);
+    $submit.add($saveDraft).prop('disabled', false);
+
+    $saveDraft.on('click', async function () {
+        const fields = listingFields();
+        if (draftId) fields.id = draftId;
+        $submit.add($saveDraft).prop('disabled', true);
+        $draftStatus.text('Saving draft…');
+        try {
+            await listingMutation('save_listing_draft', fields);
+            window.location.href = 'my_listings.php#drafts';
+        } catch (error) {
+            $draftStatus.text(error.message);
+            $submit.add($saveDraft).prop('disabled', false);
+        }
+    });
 
     $form.on('submit', async function (event) {
         event.preventDefault();
+        if ($submit.prop('disabled')) return;
         showMediaError('');
 
-        const title = $('#post-title').val().trim();
+        const fields = listingFields();
+        const { title, price } = fields;
         if (!/[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(title)) {
             showMediaError('Enter a listing title.');
             $('#post-title').focus();
             return;
         }
         const $price = $('#post-price');
-        const price = $price.val().trim();
         if (!/^(?:[0-9]{1,10}(?:\.[0-9]{1,2})?|\.[0-9]{1,2})$/.test(price) || Number(price) <= 0) {
             showMediaError('Enter a price from 0.01 to 9,999,999,999.99 with up to two decimal places.');
             $price.focus();
@@ -276,6 +327,7 @@ export async function initListing() {
         }
 
         $submit.prop('disabled', true).text('Preparing upload...');
+        $saveDraft.prop('disabled', true);
         $progressWrap.removeClass('hidden');
         $progressBar.css('width', '0%');
         $progressPct.text('0%');
@@ -328,12 +380,7 @@ export async function initListing() {
             $submit.text('Saving Listing...');
 
             const payload = {
-                title,
-                category_id: $('#post-category').val(),
-                price,
-                condition: $('#post-condition').val(),
-                location: $('#post-location').val().trim(),
-                specs: $('#post-specs').val().trim(),
+                ...fields,
                 media: ordered.map((item, i) => ({
                     storage_path: uploads[i].storage_path,
                     media_type: uploads[i].media_type,
@@ -341,17 +388,15 @@ export async function initListing() {
                 })),
             };
 
-            const result = await request('create_listing', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-            });
+            if (draftId) payload.draft_id = draftId;
+            const result = await listingMutation('create_listing', payload);
             alert(result.message);
             window.location.href = 'products.php';
         } catch (error) {
             showMediaError(error.message || 'An error occurred while posting your listing. Please try again.');
             $progressWrap.addClass('hidden');
-            $submit.prop('disabled', false).text('Post Listing');
+            $submit.prop('disabled', false).text(submitLabel);
+            $saveDraft.prop('disabled', false);
         }
     });
 }

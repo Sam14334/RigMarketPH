@@ -15,21 +15,21 @@
 
 import { getSession, SESSION_CHANGE_KEY, generateClientId } from './core/api.js';
 import { initNavigation, updateNavigation, syncGuestNavigation } from './components/navigation.js?v=20261210-3';
-import { initLocationPickers } from './components/location-picker.js';
+import { initLocationPickers } from './components/location-picker.js?v=20261211-1';
 import { initAvatarFallbacks } from './components/avatar.js';
 
 /**
  * Maps `body[data-page]` identifiers to their dedicated lazy-loaded page initializer.
  */
 const PAGE_LOADERS = {
-    index: () => import('./pages/home.js?v=20261210-2').then(m => m.initHome()),
-    products: () => import('./pages/market.js?v=20261210-3').then(m => m.initMarket()),
-    details: () => import('./pages/details.js?v=20261210-2').then(m => m.initDetails()),
-    seller: () => import('./pages/seller.js?v=20261210-2').then(m => m.initSeller()),
-    listing: () => import('./pages/listing-create.js?v=20261209-3').then(m => m.initListing()),
-    'my-listings': () => import('./pages/my-listings.js?v=20261208-1').then(m => m.initMyListings()),
+    index: () => import('./pages/home.js?v=20261211-1').then(m => m.initHome()),
+    products: () => import('./pages/market.js?v=20261211-2').then(m => m.initMarket()),
+    details: () => import('./pages/details.js?v=20261211-1').then(m => m.initDetails()),
+    seller: () => import('./pages/seller.js?v=20261211-1').then(m => m.initSeller()),
+    listing: () => import('./pages/listing-create.js?v=20261211-1').then(m => m.initListing()),
+    'my-listings': () => import('./pages/my-listings.js?v=20261211-1').then(m => m.initMyListings()),
     offers: () => import('./pages/offers.js?v=20261210-2').then(m => m.initOffers()),
-    'edit-listing': () => import('./pages/listing-edit.js').then(m => m.initEditListing()),
+    'edit-listing': () => import('./pages/listing-edit.js?v=20261211-1').then(m => m.initEditListing()),
     contact: () => import('./pages/contact.js').then(m => m.initContact()),
     chat: () => import('./pages/chat.js?v=20261210-3').then(m => m.initChat()),
     login: () => import('./pages/auth.js?v=20261207-2').then(m => m.initAuth()),
