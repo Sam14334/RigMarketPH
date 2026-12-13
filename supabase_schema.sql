@@ -768,7 +768,8 @@ $$;
 REVOKE ALL ON FUNCTION public.reserve_listing_media_cleanup(INT, JSONB, BOOLEAN) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.reserve_listing_media_cleanup(INT, JSONB, BOOLEAN) TO service_role;
 
--- Publish the listing and its gallery in the same transaction.
+-- Function with Exception Handling: public.create_listing_with_media
+-- Publishes a listing and its media gallery atomically, catching missing category FK violations.
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS negotiable BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE OR REPLACE FUNCTION public.create_listing_with_media(p_product JSONB, p_media JSONB)
@@ -805,6 +806,7 @@ BEGIN
     FROM jsonb_populate_recordset(NULL::public.listing_images, p_media);
 
     RETURN to_jsonb(saved_product);
+-- Exception Handling: catches foreign key violations when the selected category no longer exists.
 EXCEPTION
     WHEN foreign_key_violation THEN
         GET STACKED DIAGNOSTICS failed_constraint = CONSTRAINT_NAME;
@@ -919,6 +921,8 @@ BEGIN
 END;
 $$;
 
+-- Trigger: require_visible_listing
+-- Blocks new chat conversations on listings that have been hidden by moderation.
 DROP TRIGGER IF EXISTS require_visible_listing ON chat_private.conversations;
 CREATE TRIGGER require_visible_listing BEFORE INSERT ON chat_private.conversations
     FOR EACH ROW EXECUTE FUNCTION chat_private.require_visible_listing();
@@ -934,6 +938,8 @@ BEGIN
 END;
 $$;
 
+-- Trigger: require_active_sender
+-- Prevents suspended or banned users from inserting new chat messages.
 DROP TRIGGER IF EXISTS require_active_sender ON chat_private.messages;
 CREATE TRIGGER require_active_sender BEFORE INSERT ON chat_private.messages
     FOR EACH ROW EXECUTE FUNCTION chat_private.require_active_sender();
@@ -1154,6 +1160,8 @@ $$;
 
 REVOKE ALL ON FUNCTION public.require_active_listing_seller() FROM PUBLIC, anon, authenticated;
 
+-- Trigger: require_active_listing_seller
+-- Prevents suspended or banned accounts from publishing new product listings.
 DROP TRIGGER IF EXISTS require_active_listing_seller ON public.products;
 CREATE TRIGGER require_active_listing_seller BEFORE INSERT ON public.products
     FOR EACH ROW EXECUTE FUNCTION public.require_active_listing_seller();
@@ -1191,6 +1199,8 @@ $$;
 
 REVOKE ALL ON FUNCTION public.check_moderation_report_submission() FROM PUBLIC, anon, authenticated;
 
+-- Trigger: check_moderation_report_submission
+-- Blocks duplicate open reports for the same target and enforces per-user report rate limits.
 DROP TRIGGER IF EXISTS check_moderation_report_submission ON public.moderation_reports;
 CREATE TRIGGER check_moderation_report_submission BEFORE INSERT ON public.moderation_reports
     FOR EACH ROW EXECUTE FUNCTION public.check_moderation_report_submission();
@@ -1213,6 +1223,8 @@ $$;
 
 REVOKE ALL ON FUNCTION public.require_non_admin_reporter() FROM PUBLIC, anon, authenticated;
 
+-- Trigger: block_admin_report_submission
+-- Prevents administrator accounts from submitting moderation reports.
 DROP TRIGGER IF EXISTS block_admin_report_submission ON public.moderation_reports;
 CREATE TRIGGER block_admin_report_submission BEFORE INSERT ON public.moderation_reports
     FOR EACH ROW EXECUTE FUNCTION public.require_non_admin_reporter();
@@ -1261,6 +1273,8 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION offers_private.close_deleted_listing_offers() FROM PUBLIC, anon, authenticated, service_role;
+-- Trigger: close_deleted_listing_offers
+-- Closes open pending offers automatically when their associated product listing is deleted.
 DROP TRIGGER IF EXISTS close_deleted_listing_offers ON public.products;
 CREATE TRIGGER close_deleted_listing_offers BEFORE DELETE ON public.products
     FOR EACH ROW EXECUTE FUNCTION offers_private.close_deleted_listing_offers();
@@ -1588,10 +1602,14 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION offers_private.send_offer_message() FROM PUBLIC, anon, authenticated, service_role;
+-- Trigger: send_offer_message
+-- Posts an automatic chat message whenever a new offer or counteroffer is inserted.
 DROP TRIGGER IF EXISTS send_offer_message ON offers_private.offers;
 CREATE TRIGGER send_offer_message AFTER INSERT ON offers_private.offers
     FOR EACH ROW EXECUTE FUNCTION offers_private.send_offer_message();
 
+-- Trigger: send_accepted_offer_message
+-- Posts an automatic chat message when a pending offer transitions to Accepted.
 DROP TRIGGER IF EXISTS send_accepted_offer_message ON offers_private.offers;
 CREATE TRIGGER send_accepted_offer_message AFTER UPDATE OF status ON offers_private.offers
     FOR EACH ROW WHEN (OLD.status = 'Pending' AND NEW.status = 'Accepted')
@@ -1617,6 +1635,8 @@ BEGIN
 END;
 $$;
 
+-- Trigger: clear_listing_reservation
+-- Removes the listing reservation when a product is no longer reserved, changes owner, or starts deletion.
 DROP TRIGGER IF EXISTS clear_listing_reservation ON public.products;
 CREATE TRIGGER clear_listing_reservation
     AFTER UPDATE OF status, user_id, deletion_started_at ON public.products
@@ -1639,6 +1659,8 @@ BEGIN
 END;
 $$;
 
+-- Trigger: assign_accepted_offer_reservation
+-- Assigns or updates the listing's buyer reservation automatically when a pending offer is accepted.
 DROP TRIGGER IF EXISTS assign_accepted_offer_reservation ON offers_private.offers;
 CREATE TRIGGER assign_accepted_offer_reservation AFTER UPDATE OF status ON offers_private.offers
     FOR EACH ROW WHEN (OLD.status = 'Pending' AND NEW.status = 'Accepted')
@@ -1799,7 +1821,8 @@ GRANT EXECUTE ON FUNCTION public.listing_reservation_context(INT, INT),
     TO service_role;
 
 NOTIFY pgrst, 'reload schema';
--- Visible marketplace listings for database reporting.
+-- View: public.visible_marketplace_listings
+-- Lists active marketplace products joined with their category name, excluding deleted and moderated listings.
 CREATE OR REPLACE VIEW public.visible_marketplace_listings
 WITH (security_invoker = true) AS
 SELECT
@@ -2095,6 +2118,92 @@ ALTER TABLE public.saved_searches ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.saved_searches FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, DELETE ON TABLE public.saved_searches TO service_role;
 GRANT USAGE ON SEQUENCE public.saved_searches_id_seq TO service_role;
+
+-- Maintenance stored procedures (database administration tasks)
+CREATE SCHEMA IF NOT EXISTS maintenance_private;
+REVOKE ALL ON SCHEMA maintenance_private FROM PUBLIC, anon, authenticated, service_role;
+
+-- Stored Procedure: maintenance_private.summarize_moderation_queue
+-- Summarizes open moderation reports by type into a session temp table for admin review.
+CREATE OR REPLACE PROCEDURE maintenance_private.summarize_moderation_queue()
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    CREATE TEMP TABLE IF NOT EXISTS moderation_queue_summary (
+        report_type TEXT,
+        open_reports BIGINT,
+        oldest_open_report_at TIMESTAMPTZ
+    ) ON COMMIT DROP;
+
+    TRUNCATE pg_temp.moderation_queue_summary;
+
+    INSERT INTO pg_temp.moderation_queue_summary (
+        report_type, open_reports, oldest_open_report_at
+    )
+    SELECT report.kind, count(*), min(report.created_at)
+    FROM public.moderation_reports AS report
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM public.moderation_actions AS action
+        WHERE action.report_id = report.id
+    )
+    GROUP BY report.kind;
+END;
+$$;
+
+-- Stored Procedure: maintenance_private.preview_expired_registration_challenges
+-- Previews expired signup verification records up to the given cutoff timestamp without deleting them.
+CREATE OR REPLACE PROCEDURE maintenance_private.preview_expired_registration_challenges(
+    IN cutoff TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+    expired_count BIGINT;
+BEGIN
+    CREATE TEMP TABLE IF NOT EXISTS registration_cleanup_results (
+        action TEXT,
+        issued_at TIMESTAMPTZ,
+        expires_at TIMESTAMPTZ
+    ) ON COMMIT DROP;
+
+    TRUNCATE pg_temp.registration_cleanup_results;
+
+    INSERT INTO pg_temp.registration_cleanup_results (action, issued_at, expires_at)
+    SELECT 'would delete', issued_at, expires_at
+    FROM public.pending_registrations
+    WHERE expires_at <= cutoff
+      AND expires_at <= statement_timestamp();
+
+    GET DIAGNOSTICS expired_count = ROW_COUNT;
+    RAISE NOTICE 'Expired signup verification records: %', expired_count;
+END;
+$$;
+
+-- Stored Procedure: maintenance_private.purge_expired_registration_challenges
+-- Deletes expired signup verification records and returns the count of deleted rows.
+CREATE OR REPLACE PROCEDURE maintenance_private.purge_expired_registration_challenges(
+    OUT deleted_count INTEGER
+)
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    DELETE FROM public.pending_registrations
+    WHERE expires_at <= statement_timestamp();
+
+    GET DIAGNOSTICS deleted_count = ROW_COUNT;
+END;
+$$;
+
+REVOKE ALL ON PROCEDURE maintenance_private.summarize_moderation_queue()
+    FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON PROCEDURE maintenance_private.preview_expired_registration_challenges(TIMESTAMPTZ)
+    FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON PROCEDURE maintenance_private.purge_expired_registration_challenges()
+    FROM PUBLIC, anon, authenticated, service_role;
 
 NOTIFY pgrst, 'reload schema';
 
