@@ -70,7 +70,7 @@ export function initAdmin() {
     const $tabBar = $('.adm-tab-bar');
     const $tabPill = $('#adm-tab-pill');
     const $toast = $('#adm-toast');
-    const tabOrder = ['reports', 'users', 'listings', 'inquiries'];
+    const tabOrder = ['reports', 'users', 'listings', 'inquiries', 'maintenance'];
     let activeTab = 'reports';
     const moderationTabs = {
         reports: { render: renderReports, records: '#adm-reports-list', page: 1, status: 'All', search: '', data: null },
@@ -91,6 +91,15 @@ export function initAdmin() {
     let inquiriesLoaded = false;
     let nextInquiryId = null;
     let inquiryTrigger = null;
+    const $maintStatus = $('#adm-maintenance-status');
+    const $maintQueue = $('#adm-maint-queue-tbody');
+    const $maintExpired = $('#adm-maint-expired-tbody');
+    const $maintExpiredCount = $('#adm-maint-expired-count');
+    const $maintCategories = $('#adm-maint-categories-tbody');
+    const $maintRefresh = $('#adm-maintenance-refresh');
+    const $maintPurge = $('#adm-maintenance-purge');
+    let maintenanceRequest = null;
+    let maintenanceLoaded = false;
 
     function animateRegion($el, direction = 0) {
         if (!$el || !$el.length) return;
@@ -194,7 +203,7 @@ export function initAdmin() {
         $('.adm-panel').addClass('hidden').removeClass('adm-panel-enter-right adm-panel-enter-left adm-content-fade');
         const $panel = $(`#adm-panel-${tabName}`).removeClass('hidden');
         cancelModerationLoad();
-        if (tabName === 'inquiries') {
+        if (tabName === 'inquiries' || tabName === 'maintenance') {
             $pagination.addClass('hidden');
             $moderationStatus.empty();
         } else {
@@ -204,6 +213,7 @@ export function initAdmin() {
         requestAnimationFrame(() => positionVisibleFilterSliders(false));
         if ($targetBtn.length) $targetBtn[0].scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
         if (tabName === 'inquiries' && !inquiriesLoaded) void loadContactInquiries();
+        if (tabName === 'maintenance' && !maintenanceLoaded) void loadMaintenanceOverview();
     }
 
     function clearContactInquiries() {
@@ -279,6 +289,122 @@ export function initAdmin() {
                 $inquiries.attr('aria-busy', 'false');
                 $olderInquiries.add($refreshInquiries).prop('disabled', false);
             }
+        }
+    }
+
+    function clearMaintenanceData() {
+        maintenanceRequest?.abort();
+        maintenanceRequest = null;
+        maintenanceLoaded = false;
+        $maintQueue.empty();
+        $maintExpired.empty();
+        $maintCategories.empty();
+        $maintExpiredCount.text('0');
+        $maintStatus.empty();
+        $maintRefresh.add($maintPurge).prop('disabled', false);
+    }
+
+    function renderMaintenanceData({ moderation_queue = [], expired_registrations = [], category_inventory = [] }) {
+        $maintQueue.empty();
+        if (!moderation_queue.length) {
+            $maintQueue.append('<tr><td colspan="3" class="text-slate-400">No open moderation reports in queue.</td></tr>');
+        } else {
+            moderation_queue.forEach(row => {
+                $maintQueue.append($('<tr>').append(
+                    $('<td>').text(reportKindLabel(row.report_type)),
+                    $('<td class="adm-col-num adm-tabular font-semibold">').text(row.open_reports),
+                    $('<td>').text(formatDate(row.oldest_open_report_at))
+                ));
+            });
+        }
+
+        $maintExpired.empty();
+        $maintExpiredCount.text(String(expired_registrations.length));
+        if (!expired_registrations.length) {
+            $maintExpired.append('<tr><td colspan="3" class="text-slate-400">No expired signup verification records pending cleanup.</td></tr>');
+        } else {
+            expired_registrations.forEach(row => {
+                $maintExpired.append($('<tr>').append(
+                    $('<td class="font-semibold text-amber-300">').text(row.action),
+                    $('<td>').text(formatDate(row.issued_at)),
+                    $('<td>').text(formatDate(row.expires_at))
+                ));
+            });
+        }
+
+        $maintCategories.empty();
+        if (!category_inventory.length) {
+            $maintCategories.append('<tr><td colspan="6" class="text-slate-400">No categories found.</td></tr>');
+        } else {
+            category_inventory.forEach(row => {
+                const avg = row.avg_price === null ? '—' : formatPrice(row.avg_price);
+                $maintCategories.append($('<tr>').append(
+                    $('<td class="font-semibold text-white">').text(row.name),
+                    $('<td class="adm-col-num adm-tabular">').text(row.total_listings),
+                    $('<td class="adm-col-num adm-tabular">').text(row.available_listings),
+                    $('<td class="adm-col-num adm-tabular">').text(row.reserved_listings),
+                    $('<td class="adm-col-num adm-tabular">').text(row.sold_listings),
+                    $('<td class="text-right adm-tabular">').text(avg)
+                ));
+            });
+        }
+    }
+
+    async function loadMaintenanceOverview() {
+        if (maintenanceRequest) return;
+        const controller = new AbortController();
+        maintenanceRequest = controller;
+        $maintStatus.text('Running database maintenance procedures…');
+        $maintRefresh.add($maintPurge).prop('disabled', true);
+        try {
+            const result = await request('admin_maintenance_overview', { signal: controller.signal });
+            if (controller.signal.aborted) return;
+            renderMaintenanceData(result.data || {});
+            maintenanceLoaded = true;
+            $maintStatus.empty();
+        } catch (error) {
+            if (controller.signal.aborted) return;
+            if (error.status === 401 || error.status === 403) clearMaintenanceData();
+            $maintStatus.text(error.message);
+        } finally {
+            if (maintenanceRequest === controller) {
+                maintenanceRequest = null;
+                $maintRefresh.add($maintPurge).prop('disabled', false);
+            }
+        }
+    }
+
+    async function runPurgeExpiredRegistrations() {
+        if (actionPending) return false;
+        actionPending = true;
+        const $error = $('#adm-confirm-error').empty();
+        const $buttons = $('#adm-confirm-submit, #adm-maintenance-refresh, #adm-maintenance-purge').prop('disabled', true);
+        try {
+            const result = await request('admin_purge_expired_registrations', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': document.body.dataset.adminCsrf,
+                },
+                body: JSON.stringify({}),
+            });
+            const data = result.data || {};
+            renderMaintenanceData(data);
+            maintenanceLoaded = true;
+            const deleted = Number(data.deleted_count || 0);
+            showToast(
+                deleted === 1
+                    ? 'Purged 1 expired signup verification record.'
+                    : `Purged ${deleted} expired signup verification records.`,
+                'success'
+            );
+            return true;
+        } catch (error) {
+            $error.text(error.message);
+            return false;
+        } finally {
+            actionPending = false;
+            $buttons.prop('disabled', false);
         }
     }
 
@@ -896,8 +1022,19 @@ export function initAdmin() {
     $('#adm-toast-close').on('click', () => $toast.addClass('hidden'));
     $refreshInquiries.on('click', () => void loadContactInquiries());
     $olderInquiries.on('click', () => void loadContactInquiries(true));
+    $maintRefresh.on('click', () => void loadMaintenanceOverview());
+    $maintPurge.on('click', () => {
+        openConfirmModal({
+            heading: 'Purge expired signup verifications?',
+            message: 'This will permanently delete expired pending registration records.',
+            confirmLabel: 'Purge expired records',
+            confirmClass: 'adm-btn-danger',
+            onConfirm: () => runPurgeExpiredRegistrations(),
+        });
+    });
     window.addEventListener('pagehide', () => {
         clearContactInquiries();
+        clearMaintenanceData();
         cancelModerationLoad();
         invalidateModerationPages();
         closeModal('adm-user-modal');
@@ -907,11 +1044,13 @@ export function initAdmin() {
     window.addEventListener('pageshow', event => {
         if (!event.persisted) return;
         if (activeTab === 'inquiries') void loadContactInquiries();
+        else if (activeTab === 'maintenance') void loadMaintenanceOverview();
         else void loadModerationPage();
     });
     window.addEventListener('storage', event => {
         if (event.key !== SESSION_CHANGE_KEY) return;
         clearContactInquiries();
+        clearMaintenanceData();
         cancelModerationLoad();
         invalidateModerationPages();
         closeModal('adm-user-modal');
@@ -920,6 +1059,7 @@ export function initAdmin() {
         $('#adm-user-modal-body, #adm-report-modal-body, #adm-summary dd').empty();
         $pagination.addClass('hidden');
         if (activeTab === 'inquiries') $inquiriesStatus.text('Your session changed. Refresh to check access.');
+        else if (activeTab === 'maintenance') $maintStatus.text('Your session changed. Refresh to check access.');
         else $moderationStatus.text('Your session changed. Reload to check access.');
     });
 

@@ -227,3 +227,29 @@ function apply_moderation_action(): never
     ]);
     json_response(['ok' => true, 'data' => $result]);
 }
+
+function admin_maintenance_overview_action(): never
+{
+    moderation_get();
+    $admin = require_admin_api();
+    $result = moderation_rpc('admin_run_maintenance', [
+        'p_admin' => (int) $admin['id'],
+        'p_action' => 'overview',
+    ]);
+    json_response(['ok' => true, 'data' => $result]);
+}
+
+function admin_purge_expired_registrations_action(): never
+{
+    require_post();
+    $admin = require_admin_api();
+    if (!moderation_token_matches('admin_csrf')) {
+        api_error('Your admin session expired. Reload the page and try again.', 403);
+    }
+
+    $result = moderation_rpc('admin_run_maintenance', [
+        'p_admin' => (int) $admin['id'],
+        'p_action' => 'purge_expired_registrations',
+    ]);
+    json_response(['ok' => true, 'data' => $result]);
+}

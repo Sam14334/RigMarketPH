@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS public.users (
 );
 
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS profile_photo_path TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_normalized_email_idx ON public.users (lower(email));
+CREATE INDEX IF NOT EXISTS idx_users_role_id ON public.users (role_id);
 
 -- SIGNUP EMAIL VERIFICATION
 CREATE TABLE IF NOT EXISTS public.pending_registrations (
@@ -39,6 +41,7 @@ CREATE TABLE IF NOT EXISTS public.pending_registrations (
     issued_at TIMESTAMPTZ NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     failed_attempts SMALLINT NOT NULL DEFAULT 0
+        CONSTRAINT pending_registrations_failed_attempts_check CHECK (failed_attempts >= 0)
 );
 
 CREATE INDEX IF NOT EXISTS pending_registrations_issued_at_idx
@@ -283,7 +286,8 @@ CREATE TABLE IF NOT EXISTS public.products (
     id SERIAL PRIMARY KEY,
     user_id INT REFERENCES public.users(id) ON DELETE SET NULL,
     title VARCHAR(255) NOT NULL,
-    price NUMERIC(12, 2) NOT NULL,
+    price NUMERIC(12, 2) NOT NULL
+        CONSTRAINT products_price_nonnegative_check CHECK (price >= 0),
     category_id INT REFERENCES public.categories(id) ON DELETE SET NULL,
     condition VARCHAR(50) NOT NULL,
     brand VARCHAR(100) DEFAULT 'Other',
@@ -371,6 +375,7 @@ ALTER TABLE chat_private.messages ADD CONSTRAINT messages_body_check CHECK (
 CREATE INDEX IF NOT EXISTS chat_conversations_buyer_idx ON chat_private.conversations (buyer_id);
 CREATE INDEX IF NOT EXISTS chat_conversations_seller_idx ON chat_private.conversations (seller_id);
 CREATE INDEX IF NOT EXISTS chat_messages_conversation_idx ON chat_private.messages (conversation_id, id);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_receiver_id ON chat_private.messages (receiver_id);
 
 ALTER TABLE chat_private.conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chat_private.messages ENABLE ROW LEVEL SECURITY;
@@ -674,10 +679,10 @@ ALTER TABLE public.inquiries ENABLE ROW LEVEL SECURITY;
 -- Private data and writes go through the PHP server.
 REVOKE ALL ON TABLE public.roles FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.roles TO service_role;
-REVOKE ALL ON TABLE public.users, public.products, public.listing_images, public.inquiries
+REVOKE ALL ON TABLE public.users, public.categories, public.products, public.listing_images, public.inquiries
     FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.users TO service_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.products, public.listing_images, public.inquiries
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories, public.products, public.listing_images, public.inquiries
     TO service_role;
 GRANT USAGE ON SEQUENCE public.users_id_seq, public.products_id_seq, public.listing_images_id_seq,
     public.inquiries_id_seq TO service_role;
@@ -701,6 +706,7 @@ DROP POLICY IF EXISTS "Public read inquiries" ON public.inquiries;
 DROP POLICY IF EXISTS "Public insert products" ON public.products;
 DROP POLICY IF EXISTS "Public update products" ON public.products;
 DROP POLICY IF EXISTS "Public insert listing_images" ON public.listing_images;
+DROP POLICY IF EXISTS "Public insert listing images" ON public.listing_images;
 DROP POLICY IF EXISTS "Public insert inquiries" ON public.inquiries;
 
 
@@ -806,7 +812,7 @@ BEGIN
     FROM jsonb_populate_recordset(NULL::public.listing_images, p_media);
 
     RETURN to_jsonb(saved_product);
--- Exception Handling: catches foreign key violations when the selected category no longer exists.
+-- Exception Handling: translates FK, CHECK, and invalid input errors into clean PT422 messages.
 EXCEPTION
     WHEN foreign_key_violation THEN
         GET STACKED DIAGNOSTICS failed_constraint = CONSTRAINT_NAME;
@@ -814,6 +820,16 @@ EXCEPTION
             RAISE EXCEPTION 'The selected listing category no longer exists.' USING ERRCODE = 'PT422';
         END IF;
         RAISE;
+    WHEN check_violation THEN
+        GET STACKED DIAGNOSTICS failed_constraint = CONSTRAINT_NAME;
+        IF failed_constraint = 'products_price_nonnegative_check' THEN
+            RAISE EXCEPTION 'Listing price cannot be negative.' USING ERRCODE = 'PT422';
+        ELSIF failed_constraint = 'products_status_check' THEN
+            RAISE EXCEPTION 'Invalid listing status.' USING ERRCODE = 'PT422';
+        END IF;
+        RAISE;
+    WHEN invalid_text_representation THEN
+        RAISE EXCEPTION 'Invalid listing field value.' USING ERRCODE = 'PT422';
 END;
 $$;
 
@@ -886,6 +902,8 @@ CREATE TABLE IF NOT EXISTS public.moderation_actions (
 CREATE INDEX IF NOT EXISTS moderation_user_actions_idx
     ON public.moderation_actions (target_id, id DESC)
     WHERE action IN ('warn_user', 'suspend_user', 'ban_user', 'restore_user');
+CREATE INDEX IF NOT EXISTS idx_moderation_actions_admin_id
+    ON public.moderation_actions (admin_id);
 
 ALTER TABLE public.moderation_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.moderation_actions ENABLE ROW LEVEL SECURITY;
@@ -921,6 +939,8 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION chat_private.require_visible_listing() FROM PUBLIC, anon, authenticated;
+
 -- Trigger: require_visible_listing
 -- Blocks new chat conversations on listings that have been hidden by moderation.
 DROP TRIGGER IF EXISTS require_visible_listing ON chat_private.conversations;
@@ -937,6 +957,8 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION chat_private.require_active_sender() FROM PUBLIC, anon, authenticated;
 
 -- Trigger: require_active_sender
 -- Prevents suspended or banned users from inserting new chat messages.
@@ -996,9 +1018,17 @@ BEGIN
     VALUES (p_reporter, p_kind, reported_id, reported_label, btrim(p_reason))
     RETURNING id INTO report_id;
     RETURN jsonb_build_object('id', report_id);
+-- Exception Handling: converts report check and reporter foreign key failures into PT422/PT403 errors.
+EXCEPTION
+    WHEN check_violation THEN
+        RAISE EXCEPTION 'Invalid report.' USING ERRCODE = 'PT422';
+    WHEN foreign_key_violation THEN
+        RAISE EXCEPTION 'Your account cannot file a report.' USING ERRCODE = 'PT403';
 END;
 $$;
 
+-- Function with Exception Handling: public.apply_moderation_action
+-- Applies an admin moderation decision and catches concurrent report-close conflicts and check violations.
 CREATE OR REPLACE FUNCTION public.apply_moderation_action(
     p_admin INT, p_action TEXT, p_target INT, p_report INT, p_note TEXT
 ) RETURNS JSONB LANGUAGE plpgsql SET search_path = '' AS $$
@@ -1008,6 +1038,7 @@ DECLARE
     target_status TEXT;
     target_role TEXT;
     action_id INT;
+    failed_constraint TEXT;
 BEGIN
     PERFORM 1 FROM public.users AS u JOIN public.roles AS r ON r.id = u.role_id
     WHERE u.id = p_admin AND u.account_status = 'Active' AND r.name = 'admin' FOR SHARE OF u;
@@ -1079,6 +1110,16 @@ BEGIN
     VALUES (p_admin, p_report, target_id, p_action, btrim(coalesce(p_note, '')))
     RETURNING id INTO action_id;
     RETURN jsonb_build_object('id', action_id);
+-- Exception Handling: catches concurrent duplicate report resolution and check constraint violations.
+EXCEPTION
+    WHEN unique_violation THEN
+        GET STACKED DIAGNOSTICS failed_constraint = CONSTRAINT_NAME;
+        IF failed_constraint = 'moderation_actions_report_id_key' THEN
+            RAISE EXCEPTION 'This report has already been closed.' USING ERRCODE = 'PT409';
+        END IF;
+        RAISE;
+    WHEN check_violation THEN
+        RAISE EXCEPTION 'Invalid moderation action.' USING ERRCODE = 'PT422';
 END;
 $$;
 
@@ -1836,7 +1877,78 @@ LEFT JOIN public.categories AS category ON category.id = listing.category_id
 WHERE listing.deletion_started_at IS NULL AND listing.moderated_at IS NULL;
 
 REVOKE ALL ON public.visible_marketplace_listings FROM PUBLIC, anon, authenticated;
-GRANT SELECT ON public.visible_marketplace_listings TO service_role;
+GRANT SELECT ON public.visible_marketplace_listings TO anon, authenticated, service_role;
+
+-- View: public.category_inventory_summary
+-- Summarizes visible marketplace listing counts and average price per category.
+CREATE OR REPLACE VIEW public.category_inventory_summary
+WITH (security_invoker = true) AS
+SELECT
+    category.id,
+    category.name,
+    category.slug,
+    count(listing.id)::INT AS total_listings,
+    count(listing.id) FILTER (WHERE listing.status = 'Available')::INT AS available_listings,
+    count(listing.id) FILTER (WHERE listing.status = 'Reserved')::INT AS reserved_listings,
+    count(listing.id) FILTER (WHERE listing.status = 'Sold')::INT AS sold_listings,
+    ROUND(AVG(listing.price), 2) AS avg_price
+FROM public.categories AS category
+LEFT JOIN public.products AS listing
+    ON listing.category_id = category.id
+    AND listing.deletion_started_at IS NULL
+    AND listing.moderated_at IS NULL
+GROUP BY category.id, category.name, category.slug;
+
+REVOKE ALL ON public.category_inventory_summary FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.category_inventory_summary TO anon, authenticated, service_role;
+
+-- View: public.active_seller_profiles
+-- Exposes active seller profile fields and listing counts without private account credentials.
+CREATE OR REPLACE VIEW public.active_seller_profiles
+WITH (security_invoker = true) AS
+SELECT
+    u.id,
+    u.name,
+    u.profile_photo_path,
+    r.name AS role_name,
+    count(p.id)::INT AS active_listing_count,
+    count(p.id) FILTER (WHERE p.status = 'Available')::INT AS available_listing_count,
+    count(p.id) FILTER (WHERE p.status = 'Sold')::INT AS sold_listing_count
+FROM public.users AS u
+JOIN public.roles AS r ON r.id = u.role_id
+LEFT JOIN public.products AS p
+    ON p.user_id = u.id
+    AND p.deletion_started_at IS NULL
+    AND p.moderated_at IS NULL
+WHERE u.account_status = 'Active'
+GROUP BY u.id, u.name, u.profile_photo_path, r.name;
+
+REVOKE ALL ON public.active_seller_profiles FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.active_seller_profiles TO service_role;
+
+-- View: public.open_moderation_queue
+-- Lists unresolved moderation reports joined with the reporter name for admin review.
+CREATE OR REPLACE VIEW public.open_moderation_queue
+WITH (security_invoker = true) AS
+SELECT
+    report.id AS report_id,
+    report.kind,
+    report.target_id,
+    report.target_label,
+    report.reason,
+    report.reporter_id,
+    reporter.name AS reporter_name,
+    report.created_at
+FROM public.moderation_reports AS report
+JOIN public.users AS reporter ON reporter.id = report.reporter_id
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM public.moderation_actions AS action
+    WHERE action.report_id = report.id
+);
+
+REVOKE ALL ON public.open_moderation_queue FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.open_moderation_queue TO service_role;
 
 -- Admin dashboard pages.
 CREATE OR REPLACE FUNCTION public.admin_moderation_page(
@@ -1956,10 +2068,9 @@ BEGIN
         result := result || jsonb_build_object('summary', jsonb_build_object(
             'users', (SELECT count(*) FROM public.users),
             'listings', (SELECT count(*) FROM public.products WHERE deletion_started_at IS NULL),
-            'activeListings', (SELECT count(*) FROM public.products WHERE deletion_started_at IS NULL
-                AND moderated_at IS NULL AND status IN ('Available', 'Reserved')),
-            'openReports', (SELECT count(*) FROM public.moderation_reports AS r
-                WHERE NOT EXISTS (SELECT 1 FROM public.moderation_actions AS a WHERE a.report_id = r.id))
+            'activeListings', (SELECT count(*) FROM public.visible_marketplace_listings
+                WHERE status IN ('Available', 'Reserved')),
+            'openReports', (SELECT count(*) FROM public.open_moderation_queue)
         ));
     END IF;
 
@@ -1980,6 +2091,7 @@ CREATE TABLE IF NOT EXISTS public.password_reset_challenges (
     code_digest TEXT NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     failed_attempts SMALLINT NOT NULL DEFAULT 0
+        CONSTRAINT password_reset_challenges_failed_attempts_check CHECK (failed_attempts >= 0)
 );
 
 CREATE INDEX IF NOT EXISTS password_reset_challenges_user_idx
@@ -2124,7 +2236,7 @@ CREATE SCHEMA IF NOT EXISTS maintenance_private;
 REVOKE ALL ON SCHEMA maintenance_private FROM PUBLIC, anon, authenticated, service_role;
 
 -- Stored Procedure: maintenance_private.summarize_moderation_queue
--- Summarizes open moderation reports by type into a session temp table for admin review.
+-- Summarizes open moderation reports by type from public.open_moderation_queue into a session temp table.
 CREATE OR REPLACE PROCEDURE maintenance_private.summarize_moderation_queue()
 LANGUAGE plpgsql
 SET search_path = ''
@@ -2141,18 +2253,13 @@ BEGIN
     INSERT INTO pg_temp.moderation_queue_summary (
         report_type, open_reports, oldest_open_report_at
     )
-    SELECT report.kind, count(*), min(report.created_at)
-    FROM public.moderation_reports AS report
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM public.moderation_actions AS action
-        WHERE action.report_id = report.id
-    )
-    GROUP BY report.kind;
+    SELECT q.kind, count(*), min(q.created_at)
+    FROM public.open_moderation_queue AS q
+    GROUP BY q.kind;
 END;
 $$;
 
--- Stored Procedure: maintenance_private.preview_expired_registration_challenges
+-- Stored Procedure with Exception Handling: maintenance_private.preview_expired_registration_challenges
 -- Previews expired signup verification records up to the given cutoff timestamp without deleting them.
 CREATE OR REPLACE PROCEDURE maintenance_private.preview_expired_registration_challenges(
     IN cutoff TIMESTAMPTZ
@@ -2162,7 +2269,12 @@ SET search_path = ''
 AS $$
 DECLARE
     expired_count BIGINT;
+    err_detail TEXT;
 BEGIN
+    IF cutoff IS NULL THEN
+        RAISE EXCEPTION 'Cutoff timestamp is required.' USING ERRCODE = 'null_value_not_allowed';
+    END IF;
+
     CREATE TEMP TABLE IF NOT EXISTS registration_cleanup_results (
         action TEXT,
         issued_at TIMESTAMPTZ,
@@ -2179,6 +2291,13 @@ BEGIN
 
     GET DIAGNOSTICS expired_count = ROW_COUNT;
     RAISE NOTICE 'Expired signup verification records: %', expired_count;
+-- Exception Handling: rejects NULL cutoff timestamps cleanly and reports unexpected runtime failures.
+EXCEPTION
+    WHEN null_value_not_allowed THEN
+        RAISE EXCEPTION 'Cutoff timestamp is required for expired registration preview.' USING ERRCODE = 'PT422';
+    WHEN OTHERS THEN
+        GET STACKED DIAGNOSTICS err_detail = MESSAGE_TEXT;
+        RAISE EXCEPTION 'Expired registration preview failed: %', err_detail;
 END;
 $$;
 
@@ -2204,6 +2323,84 @@ REVOKE ALL ON PROCEDURE maintenance_private.preview_expired_registration_challen
     FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON PROCEDURE maintenance_private.purge_expired_registration_challenges()
     FROM PUBLIC, anon, authenticated, service_role;
+
+-- Admin Maintenance RPC: public.admin_run_maintenance
+-- Exposes the maintenance_private stored procedures and category summary view strictly to active admins.
+CREATE OR REPLACE FUNCTION public.admin_run_maintenance(p_admin INT, p_action TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_deleted INTEGER := 0;
+    v_moderation_queue JSONB;
+    v_expired_registrations JSONB;
+    v_category_inventory JSONB;
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM public.users AS u JOIN public.roles AS r ON r.id = u.role_id
+        WHERE u.id = p_admin AND u.account_status = 'Active' AND r.name = 'admin'
+    ) THEN
+        RAISE EXCEPTION 'Administrator access is required.' USING ERRCODE = 'PT403';
+    END IF;
+
+    IF p_action IS NULL OR p_action NOT IN ('overview', 'purge_expired_registrations') THEN
+        RAISE EXCEPTION 'Invalid maintenance action.' USING ERRCODE = 'PT422';
+    END IF;
+
+    IF p_action = 'purge_expired_registrations' THEN
+        CALL maintenance_private.purge_expired_registration_challenges(v_deleted);
+    END IF;
+
+    CALL maintenance_private.summarize_moderation_queue();
+    SELECT COALESCE(
+        jsonb_agg(jsonb_build_object(
+            'report_type', report_type,
+            'open_reports', open_reports,
+            'oldest_open_report_at', oldest_open_report_at
+        ) ORDER BY report_type),
+        '[]'::JSONB
+    ) INTO v_moderation_queue
+    FROM pg_temp.moderation_queue_summary;
+
+    CALL maintenance_private.preview_expired_registration_challenges(statement_timestamp());
+    SELECT COALESCE(
+        jsonb_agg(jsonb_build_object(
+            'action', action,
+            'issued_at', issued_at,
+            'expires_at', expires_at
+        ) ORDER BY expires_at),
+        '[]'::JSONB
+    ) INTO v_expired_registrations
+    FROM pg_temp.registration_cleanup_results;
+
+    SELECT COALESCE(
+        jsonb_agg(jsonb_build_object(
+            'id', id,
+            'name', name,
+            'slug', slug,
+            'total_listings', total_listings,
+            'available_listings', available_listings,
+            'reserved_listings', reserved_listings,
+            'sold_listings', sold_listings,
+            'avg_price', avg_price
+        ) ORDER BY id),
+        '[]'::JSONB
+    ) INTO v_category_inventory
+    FROM public.category_inventory_summary;
+
+    RETURN jsonb_build_object(
+        'deleted_count', v_deleted,
+        'moderation_queue', v_moderation_queue,
+        'expired_registrations', v_expired_registrations,
+        'category_inventory', v_category_inventory
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_run_maintenance(INT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_run_maintenance(INT, TEXT) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
 

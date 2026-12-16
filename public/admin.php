@@ -798,6 +798,10 @@ $pageTitle = 'Admin Dashboard';
                         <i class="fas fa-envelope text-xs" aria-hidden="true"></i>
                         <span>Contact inquiries</span>
                     </button>
+                    <button id="adm-tab-maintenance" type="button" role="tab" aria-selected="false" aria-controls="adm-panel-maintenance" data-adm-tab="maintenance" class="adm-tab-btn">
+                        <i class="fas fa-database text-xs" aria-hidden="true"></i>
+                        <span>Maintenance</span>
+                    </button>
                 </div>
             </div>
 
@@ -962,6 +966,103 @@ $pageTitle = 'Admin Dashboard';
                     </table>
                 </div>
                 <button id="adm-inquiries-older" type="button" class="adm-btn adm-btn-neutral mt-4 hidden">Load older inquiries</button>
+            </div>
+
+            <div id="adm-panel-maintenance" role="tabpanel" aria-labelledby="adm-tab-maintenance" class="adm-panel hidden">
+                <div class="adm-toolbar">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="adm-maintenance-refresh" class="adm-btn adm-btn-neutral" type="button">
+                            <i class="fas fa-rotate-right text-xs" aria-hidden="true"></i>
+                            <span>Refresh summary</span>
+                        </button>
+                        <button id="adm-maintenance-purge" class="adm-btn adm-btn-danger" type="button">
+                            <i class="fas fa-broom text-xs" aria-hidden="true"></i>
+                            <span>Purge expired signups</span>
+                        </button>
+                    </div>
+                </div>
+                <p id="adm-maintenance-status" role="status" class="text-sm text-slate-300 mb-4"></p>
+
+                <div class="adm-user-groups">
+                    <section class="adm-user-group" aria-labelledby="adm-maint-queue-heading">
+                        <div class="adm-group-header">
+                            <div class="adm-group-title-wrap">
+                                <span class="adm-group-icon adm-group-icon-admin" aria-hidden="true">
+                                    <i class="fas fa-flag"></i>
+                                </span>
+                                <div>
+                                    <h3 id="adm-maint-queue-heading" class="adm-group-title">Open Moderation Queue Summary</h3>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="adm-table-wrap custom-scrollbar">
+                            <table class="adm-table" aria-label="Open moderation queue summary">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Report Type</th>
+                                        <th scope="col" class="adm-col-num">Open Reports</th>
+                                        <th scope="col">Oldest Open Report</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adm-maint-queue-tbody"></tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="adm-user-group" aria-labelledby="adm-maint-signups-heading">
+                        <div class="adm-group-header">
+                            <div class="adm-group-title-wrap">
+                                <span class="adm-group-icon adm-group-icon-users" aria-hidden="true">
+                                    <i class="fas fa-clock"></i>
+                                </span>
+                                <div>
+                                    <h3 id="adm-maint-signups-heading" class="adm-group-title">Expired Signup Verifications</h3>
+                                </div>
+                            </div>
+                            <span id="adm-maint-expired-count" class="adm-group-count adm-tabular">0</span>
+                        </div>
+                        <div class="adm-table-wrap custom-scrollbar">
+                            <table class="adm-table" aria-label="Expired signup verification challenges">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Action</th>
+                                        <th scope="col">Issued At</th>
+                                        <th scope="col">Expired At</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adm-maint-expired-tbody"></tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="adm-user-group" aria-labelledby="adm-maint-categories-heading">
+                        <div class="adm-group-header">
+                            <div class="adm-group-title-wrap">
+                                <span class="adm-group-icon adm-group-icon-users" aria-hidden="true">
+                                    <i class="fas fa-layer-group"></i>
+                                </span>
+                                <div>
+                                    <h3 id="adm-maint-categories-heading" class="adm-group-title">Category Inventory Summary</h3>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="adm-table-wrap custom-scrollbar">
+                            <table class="adm-table" aria-label="Category inventory summary">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Category</th>
+                                        <th scope="col" class="adm-col-num">Total</th>
+                                        <th scope="col" class="adm-col-num">Available</th>
+                                        <th scope="col" class="adm-col-num">Reserved</th>
+                                        <th scope="col" class="adm-col-num">Sold</th>
+                                        <th scope="col" class="text-right">Avg Price</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adm-maint-categories-tbody"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
             </div>
             <nav id="adm-pagination" class="hidden mt-4" aria-label="Moderation results pages">
                 <div class="flex items-center justify-end gap-3">

@@ -69,6 +69,8 @@ try {
         'admin_moderation_data' => admin_moderation_data_action(),
         'admin_moderation_page' => admin_moderation_page_action(),
         'admin_contact_inquiries' => admin_contact_inquiries_action(),
+        'admin_maintenance_overview' => admin_maintenance_overview_action(),
+        'admin_purge_expired_registrations' => admin_purge_expired_registrations_action(),
         'admin_listing' => admin_listing_action(),
         'apply_moderation_action' => apply_moderation_action(),
         'support_data' => support_data_action(),
@@ -352,7 +354,10 @@ function post_body(): array
 
 function catalog_categories(): ?array
 {
-    return supabase_request('categories', ['select' => 'id,name,slug', 'order' => 'id.asc']);
+    return supabase_request('category_inventory_summary', [
+        'select' => 'id,name,slug,total_listings,available_listings',
+        'order' => 'id.asc',
+    ]);
 }
 
 function catalog_products(): ?array

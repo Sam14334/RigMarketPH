@@ -18,16 +18,15 @@ function seller_profile_action(): never
         api_error('Invalid seller or pagination cursor.', 422);
     }
 
-    $sellers = supabase_request('users', [
-        'select' => 'id,name,profile_photo_path',
+    $sellers = supabase_request('active_seller_profiles', [
+        'select' => 'id,name,profile_photo_path,active_listing_count',
         'id' => 'eq.' . $sellerId,
-        'account_status' => 'eq.Active',
         'limit' => 1,
     ], serverOnly: true);
     if ($sellers === null) {
         api_error('Could not load the seller profile.', 502);
     }
-    if ($sellers === []) {
+    if ($sellers === [] || (int) ($sellers[0]['active_listing_count'] ?? 0) < 1) {
         api_error('Seller profile unavailable.', 404);
     }
 
