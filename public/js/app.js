@@ -34,7 +34,7 @@ const PAGE_LOADERS = {
     chat: () => import('./pages/chat.js?v=20261210-3').then(m => m.initChat()),
     login: () => import('./pages/auth.js?v=20261207-2').then(m => m.initAuth()),
     profile: () => import('./pages/profile.js').then(m => m.initProfile()),
-    admin: () => import('./pages/admin.js?v=20261210-7').then(m => m.initAdmin()),
+    admin: () => import('./pages/admin.js?v=20261219-1').then(m => m.initAdmin()),
 };
 
 function handleAuthQueryNotices() {

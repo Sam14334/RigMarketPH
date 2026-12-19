@@ -310,8 +310,9 @@ export function initAdmin() {
             $maintQueue.append('<tr><td colspan="3" class="text-slate-400">No open moderation reports in queue.</td></tr>');
         } else {
             moderation_queue.forEach(row => {
+                const kindMeta = reportKindLabel(row.report_type);
                 $maintQueue.append($('<tr>').append(
-                    $('<td>').text(reportKindLabel(row.report_type)),
+                    $('<td>').html(`<span class="adm-badge ${kindMeta.cls}"><i class="fas ${kindMeta.icon} text-[10px]" aria-hidden="true"></i>${escapeHtml(kindMeta.text)}</span>`),
                     $('<td class="adm-col-num adm-tabular font-semibold">').text(row.open_reports),
                     $('<td>').text(formatDate(row.oldest_open_report_at))
                 ));
